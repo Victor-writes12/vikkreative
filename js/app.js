@@ -149,6 +149,10 @@
     const cover = $('#p-cover')
     if (p.src) { cover.src = p.src; cover.alt = p.title; cover.style.viewTransitionName = vt(p.slug) }
     cover.parentElement.hidden = !p.src
+    const ctas = ['Hire me', 'Work with me', 'Get in touch', "Let's work together", "Let's make things"]
+    $('#p-cta').textContent = ctas[[...p.slug].reduce((n, c) => n + c.charCodeAt(0), 0) % ctas.length]
+    const back = $('#p-back'); back.hidden = false
+    if (!back.dataset.on) { back.dataset.on = 1; back.addEventListener('click', (e) => { if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) { e.preventDefault(); history.back() } }) }
     const a = $('#p-link'); a.hidden = !isUrl(p.link); if (isUrl(p.link)) a.href = p.link
     const ps = paras(p.description)
     set('#p-desc', ps.length ? '<h2>About this project</h2>' + ps.map((t) => `<p class="lead">${esc(t)}</p>`).join('') : '')

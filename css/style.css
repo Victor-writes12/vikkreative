@@ -193,6 +193,11 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .deck-pin{--cw:min(36vw,170px)}.dk-b blockquote{font-size:.8rem}.dk-cap b{font-size:.85rem}.band-a,.band-b{top:30%}}
 @media(prefers-reduced-motion:reduce){.band-track{animation:none}}
 
+.pback{position:fixed;z-index:61;top:calc(1rem + env(safe-area-inset-top));left:clamp(.9rem,3vw,2rem);display:inline-flex;align-items:center;gap:.6rem;height:3rem;padding:0 1.15rem 0 .5rem;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:#1c1c1f;color:#f2f2f3;font:600 .95rem var(--f-body);box-shadow:0 14px 30px -14px rgba(0,0,0,.8);transition:background .3s,transform .4s var(--ease)}
+.pback i{display:grid;place-items:center;width:2.1rem;height:2.1rem;border-radius:50%;background:var(--ac);color:#fff;font-size:.9rem;transition:transform .4s var(--ease)}
+.pback:hover,.pback:focus-visible{background:#2a2a2e;transform:translateX(2px)}
+.pback:hover i,.pback:focus-visible i{transform:translateX(-4px)}
+.pback:active{transform:scale(.97)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 

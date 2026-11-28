@@ -22,8 +22,8 @@
   }
   const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey)
 
-  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false }
-  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
+  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false, fin: null, finErr: '', finEdit: null, finBusy: false, rev: { y: new Date().getFullYear(), m: 'all', c: '', set: false } }
+  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['revenue', 'Revenue', 'fa-chart-line'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
   const LISTS = {
     tools: { title: 'Tools and skills (the moving strip)', add: 'Add tool', blank: () => ({ name: '', logo: 'none' }), fields: [['name', 'Name', 'input'], ['logo', 'Logo', 'logo']], label: (x) => x.name },
     services: { title: 'Services', add: 'Add service', blank: () => ({ title: '', text: '' }), fields: [['title', 'Title', 'input'], ['text', 'Description', 'textarea']], label: (x) => x.title },
@@ -38,7 +38,7 @@
     S.projects = r.data || []
   }
   async function boot() {
-    S.loading = true; paint()
+    S.loading = true; S.fin = null; S.finBusy = false; paint()
     try {
       await loadProjects()
       const s = await sb.from('site_settings').select('data').eq('id', 1).maybeSingle()
@@ -155,6 +155,104 @@ ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
 </section>
 <div class="ad-foot"><label class="ad-sw"><input type="checkbox" name="published"${e.published ? ' checked' : ''}> Published (untick for a draft)</label><div class="btns"><button class="ab" type="button" data-act="cancel">Cancel</button><button class="ab pri" type="submit">Save project</button></div></div></form>`
   }
+
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  const MFULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+  const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10)
+  const fmt = (n, c, compact) => {
+    try { return new Intl.NumberFormat(c === 'NGN' ? 'en-NG' : 'en', { style: 'currency', currency: c, maximumFractionDigits: compact && Math.abs(n) >= 1000 ? 1 : 0, notation: compact ? 'compact' : 'standard' }).format(n) } catch { return c + ' ' + Math.round(n).toLocaleString() }
+  }
+  const dlabel = (d) => { const [y, m, day] = d.split('-'); return `${+day} ${MONTHS[+m - 1]} ${y}` }
+  async function loadFin() {
+    S.finBusy = true
+    const r = await sb.from('finance').select('*').order('date', { ascending: false })
+    S.finBusy = false
+    if (r.error) { S.finErr = /does not exist|schema cache|relation/i.test(r.error.message) ? 'missing' : msg(r.error); S.fin = [] } else { S.finErr = ''; S.fin = (r.data || []).map((x) => ({ ...x, amount: +x.amount, tools: x.tools || [] })) }
+    if (!S.rev.set && S.fin.length) { const yrs = S.fin.map((x) => +x.date.slice(0, 4)); if (!yrs.includes(S.rev.y)) S.rev.y = Math.max(...yrs); S.rev.set = true }
+    paint()
+  }
+  function revenue() {
+    if (S.finEdit) return finForm()
+    const head = (extra = '') => `<div class="ad-bar"><div><h1 class="ad-h">Revenue</h1><p class="ad-mut">Private to you. Nothing on this page shows on the website.</p></div>${extra}</div>`
+    const add = '<button class="ab pri" data-act="fin-new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add entry</button>'
+    if (S.fin === null) return head() + '<p class="ad-mut">Loading...</p>'
+    if (S.finErr === 'missing') return head() + '<div class="ad-empty"><i class="fa-solid fa-database rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">One quick setup step</h2><p class="ad-mut">The revenue table is not in your database yet. In Supabase open SQL Editor, paste everything from <b>supabase/finance.sql</b>, click Run, then check again.</p><button class="ab pri" data-act="fin-reload">I have run it, check again</button></div>'
+    if (S.finErr) return head() + `<div class="ad-empty"><p class="ad-mut">${esc(S.finErr)}</p><button class="ab" data-act="fin-reload">Try again</button></div>`
+    if (!S.fin.length) return head(add) + '<div class="ad-empty"><i class="fa-solid fa-chart-line rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">Track what you earn</h2><p class="ad-mut">Add the work you have done with the amount, the client and the tools you used. This page turns it into yearly and monthly revenue, top clients and more.</p><button class="ab pri" data-act="fin-new">Add your first entry</button></div>'
+    const R = S.rev, curs = [...new Set(S.fin.map((x) => x.currency))]
+    if (!curs.includes(R.c)) R.c = curs.map((c) => [c, S.fin.filter((x) => x.currency === c).length]).sort((a, b) => b[1] - a[1])[0][0]
+    const c = R.c, rows = S.fin.filter((x) => x.currency === c)
+    const years = [...new Set(rows.map((x) => +x.date.slice(0, 4)).concat(R.y))].sort((a, b) => b - a)
+    const inYear = rows.filter((x) => +x.date.slice(0, 4) === R.y)
+    const mOf = (x) => +x.date.slice(5, 7) - 1
+    const per = (R.m === 'all' ? inYear : inYear.filter((x) => mOf(x) === R.m)).slice().sort((a, b) => (a.date < b.date ? 1 : -1))
+    const sum = (l, f) => l.filter(f || (() => true)).reduce((s, x) => s + x.amount, 0)
+    const total = sum(per), paid = sum(per, (x) => x.status === 'paid'), pend = total - paid, n = per.length
+    let prev = 0, prevLabel = ''
+    if (R.m === 'all') { prev = sum(rows.filter((x) => +x.date.slice(0, 4) === R.y - 1)); prevLabel = String(R.y - 1) } else { const pm = R.m === 0 ? 11 : R.m - 1, py = R.m === 0 ? R.y - 1 : R.y; prev = sum(rows.filter((x) => +x.date.slice(0, 4) === py && mOf(x) === pm)); prevLabel = MFULL[pm] }
+    const delta = prev > 0 ? Math.round(((total - prev) / prev) * 100) : null
+    const monthly = MONTHS.map((_, i) => { const l = inYear.filter((x) => mOf(x) === i); return { p: sum(l, (x) => x.status === 'paid'), w: sum(l, (x) => x.status !== 'paid') } })
+    const max = Math.max(1, ...monthly.map((m) => m.p + m.w))
+    const best = monthly.map((m, i) => [i, m.p + m.w]).sort((a, b) => b[1] - a[1])[0]
+    const biggest = per.slice().sort((a, b) => b.amount - a.amount)[0]
+    const byClient = {}
+    per.forEach((x) => { const k = x.client || 'No client name'; byClient[k] = (byClient[k] || 0) + x.amount })
+    const clients = Object.entries(byClient).sort((a, b) => b[1] - a[1])
+    const byTool = {}
+    per.forEach((x) => x.tools.forEach((t) => { byTool[t] = (byTool[t] || 0) + 1 }))
+    const tools = Object.entries(byTool).sort((a, b) => b[1] - a[1]).slice(0, 12)
+    const label = R.m === 'all' ? String(R.y) : `${MFULL[R.m]} ${R.y}`
+    const sel = (k, opts, val) => `<select data-rev="${k}" aria-label="${k === 'y' ? 'Year' : k === 'm' ? 'Month' : 'Currency'}">${opts.map(([v, l]) => `<option value="${v}"${String(v) === String(val) ? ' selected' : ''}>${l}</option>`).join('')}</select>`
+    const filters = `<div class="rv-filters">${sel('y', years.map((y) => [y, y]), R.y)}${sel('m', [['all', 'Whole year'], ...MFULL.map((m, i) => [i, m])], R.m)}${curs.length > 1 ? sel('c', curs.map((x) => [x, x]), c) : ''}</div>`
+    const bars = monthly.map((m, i) => { const t = m.p + m.w; return `<button type="button" class="rv-col${R.m === i ? ' on' : ''}" data-act="rev-month" data-m="${i}" title="${MFULL[i]}: ${fmt(t, c)}"><span class="rv-val">${t ? fmt(t, c, true) : ''}</span><span class="rv-bar"><i class="w" style="height:${(m.w / max) * 100}%"></i><i class="p" style="height:${(m.p / max) * 100}%"></i></span><span class="rv-m">${MONTHS[i]}</span></button>` }).join('')
+    const top = clients.slice(0, 6).map(([k, v]) => `<li><div class="rv-row"><b>${esc(k)}</b><span>${fmt(v, c)}</span></div><div class="rv-track"><i style="width:${total ? (v / total) * 100 : 0}%"></i></div><small>${total ? Math.round((v / total) * 100) : 0}% of ${label}</small></li>`).join('')
+    const table = per.length
+      ? per.map((x) => `<div class="rv-tr"><span class="rv-d">${dlabel(x.date)}</span><span class="rv-t"><b>${esc(x.title)}</b>${x.client ? `<small>${esc(x.client)}</small>` : ''}${x.notes ? `<small class="rv-note">${esc(x.notes)}</small>` : ''}</span><span class="rv-tl">${x.tools.map((t) => `<em>${esc(t)}</em>`).join('')}</span><span class="rv-s"><em class="badge ${x.status === 'paid' ? 'ok' : ''}">${x.status === 'paid' ? 'Paid' : 'Pending'}</em></span><span class="rv-a">${fmt(x.amount, c)}</span><span class="rv-x"><button class="ab sm" data-act="fin-edit" data-id="${x.id}" aria-label="Edit ${esc(x.title)}">Edit</button><button class="ab sm dan" data-act="fin-del" data-id="${x.id}" aria-label="Delete ${esc(x.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></span></div>`).join('')
+      : `<p class="ad-mut" style="padding:1.5rem">Nothing recorded for ${label}.</p>`
+    return head(add) + `${filters}
+<div class="rv-kpis">
+<div class="rv-hero"><span>Total revenue, ${label}</span><b>${fmt(total, c)}</b>${delta === null ? `<em class="rv-delta">No ${prevLabel} to compare</em>` : `<em class="rv-delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% vs ${prevLabel}</em>`}<div class="rv-split" aria-hidden="true"><i style="width:${total ? (paid / total) * 100 : 0}%"></i></div><small>${fmt(paid, c)} paid${pend ? `, ${fmt(pend, c)} pending` : ''}</small></div>
+<div class="rv-kpi"><i class="fa-solid fa-briefcase" aria-hidden="true"></i><b>${n}</b><span>${n === 1 ? 'Project' : 'Projects'}</span></div>
+<div class="rv-kpi"><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><b>${n ? fmt(total / n, c, true) : fmt(0, c)}</b><span>Average per project</span></div>
+<div class="rv-kpi"><i class="fa-solid fa-trophy" aria-hidden="true"></i><b>${biggest ? fmt(biggest.amount, c, true) : fmt(0, c)}</b><span>${biggest ? `Biggest: ${esc(biggest.title)}` : 'Biggest project'}</span></div>
+<div class="rv-kpi"><i class="fa-solid fa-calendar-check" aria-hidden="true"></i><b>${best && best[1] ? MFULL[best[0]] : 'None yet'}</b><span>Best month of ${R.y}</span></div>
+</div>
+<div class="rv-grid">
+<section class="ad-card rv-chart"><div class="rv-head"><h2 class="ad-h2">Monthly revenue, ${R.y}</h2><div class="rv-key"><span><i class="p"></i>Paid</span><span><i class="w"></i>Pending</span></div></div><div class="rv-bars">${bars}</div><p class="ad-mut rv-hint">Tap a month to filter everything below.</p></section>
+<section class="ad-card"><h2 class="ad-h2">Top clients</h2>${top ? `<ul class="rv-clients">${top}</ul>` : '<p class="ad-mut">No clients recorded.</p>'}</section>
+</div>
+<section class="ad-card"><h2 class="ad-h2">Tools used</h2>${tools.length ? `<div class="rv-chips">${tools.map(([t, k]) => `<span class="rv-chip">${esc(t)}<b>${k}</b></span>`).join('')}</div>` : '<p class="ad-mut">Add tools to your entries to see which ones you use most.</p>'}</section>
+<section class="ad-card rv-ledger"><div class="rv-head"><h2 class="ad-h2">Work and invoices, ${label}</h2><span class="ad-mut">${n} ${n === 1 ? 'entry' : 'entries'}</span></div>
+<div class="rv-table"><div class="rv-th"><span>Date</span><span>Project</span><span>Tools</span><span>Status</span><span class="rv-a">Amount</span><span></span></div>${table}${n ? `<div class="rv-tf"><span>Total</span><span class="rv-a">${fmt(total, c)}</span></div>` : ''}</div></section>`
+  }
+  function finForm() {
+    const e = S.finEdit, sel = (n, opts, v) => `<select name="${n}">${opts.map(([val, l]) => `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+    const used = [...new Set([...(S.fin || []).flatMap((x) => x.tools), ...S.projects.flatMap((p) => p.tools || [])])]
+    return `<div class="ad-bar"><h1 class="ad-h">${e.id ? 'Edit entry' : 'New entry'}</h1><button class="ab" data-act="fin-cancel">Back to revenue</button></div>
+<form id="ff" class="ad-form" novalidate>
+<section class="ad-sec"><h3>The work</h3><p class="ad-sub">Only you can see this. It never appears on the website.</p>
+${field('Project', sel('project_id', [['', 'Other work'], ...S.projects.map((p) => [p.id, p.title])], e.project_id || ''), 'Pick one of your projects to fill the details, or choose Other work.')}
+${field('Title', input('title', e.title, 'required maxlength="100"'))}
+<div class="ad-2">${field('Client', input('client', e.client, 'maxlength="80"'))}${field('Date', input('date', e.date, 'type="date" required'), 'The date you agreed it or sent the invoice.')}</div>
+${field('Tools used', input('tools', (e.tools || []).join(', '), 'list="rvtools"') + `<datalist id="rvtools">${used.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>`, 'Separate with commas.')}
+${field('Notes (optional)', area('notes', e.notes, 3, 'maxlength="300"'))}
+</section>
+<section class="ad-sec"><h3>The money</h3>
+<div class="ad-3">${field('Amount', input('amount', e.amount, 'type="number" min="0" step="0.01" inputmode="decimal" required'))}${field('Currency', sel('currency', [['NGN', 'Naira (NGN)'], ['USD', 'US dollar (USD)'], ['GBP', 'Pound (GBP)'], ['EUR', 'Euro (EUR)']], e.currency))}${field('Status', sel('status', [['paid', 'Paid'], ['pending', 'Pending']], e.status))}</div>
+</section>
+<div class="ad-foot"><span></span><div class="btns"><button class="ab" type="button" data-act="fin-cancel">Cancel</button><button class="ab pri" type="submit"><span>Save entry</span></button></div></div>
+</form>`
+  }
+  async function saveFin(f) {
+    const v = (n) => f.elements[n].value.trim(), e = S.finEdit
+    const row = { project_id: v('project_id') || null, title: v('title'), client: v('client'), amount: parseFloat(v('amount')), currency: v('currency'), date: v('date'), status: v('status'), tools: v('tools').split(',').map((t) => t.trim()).filter(Boolean), notes: v('notes') }
+    if (!row.title) throw new Error('Add a title.')
+    if (!row.date) throw new Error('Pick a date.')
+    if (!Number.isFinite(row.amount) || row.amount < 0) throw new Error('Enter the amount as a number, for example 150000.')
+    const r = e.id ? await sb.from('finance').update(row).eq('id', e.id) : await sb.from('finance').insert(row)
+    if (r.error) throw r.error
+    S.finEdit = null; S.rev.y = +row.date.slice(0, 4); S.rev.m = 'all'; S.rev.c = row.currency; S.fin = null; paint(); scrollTo(0, 0); toast('Entry saved')
+  }
   function about() {
     const g = (k) => S.site[k] || D[k] || ''
     if (!S.imgs) S.imgs = { portraitSrc: g('portraitSrc'), heroSrc: g('heroSrc') }
@@ -187,8 +285,9 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
 
   function paint() {
     if (!S.user) { app.innerHTML = login(); return }
-    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'about' ? about() : S.view === 'content' ? content() : overview()
+    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : overview()
     app.innerHTML = shell(view)
+    if (S.view === 'revenue' && S.fin === null && !S.finBusy && !S.loading) loadFin()
     if (S.view === 'projects' && S.edit) { setCover(); setGallery(); setMock(); setWire(); setVideo() }
     if (S.view === 'about' && S.imgs) Object.keys(S.imgs).forEach(setSiteImg)
   }
@@ -209,6 +308,16 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
     pw: (b) => { const i = b.parentElement.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); b.innerHTML = `<i class="fa-regular ${show ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i>` },
     new: () => { S.view = 'projects'; S.edit = { slug: '', title: '', category: '', summary: '', description: '', client: '', role: '', year: '', tools: [], link: '', cover_url: '', gallery: [], video_url: '', mockups: [], wireframes: [], problem: '', approach: '', results: '', process: '', quote: '', quote_name: '', quote_role: '', published: true, fresh: true }; paint(); scrollTo(0, 0) },
     edit: (b) => { const p = S.projects.find((x) => x.id === b.dataset.id); if (p) { S.view = 'projects'; S.edit = { ...p, tools: [...(p.tools || [])], gallery: [...(p.gallery || [])], mockups: [...(p.mockups || [])], wireframes: [...(p.wireframes || [])], video_url: p.video_url || '', problem: p.problem || '', approach: p.approach || '', results: p.results || '', process: p.process || '', quote: p.quote || '', quote_name: p.quote_name || '', quote_role: p.quote_role || '' }; paint(); scrollTo(0, 0) } },
+    'fin-new': () => { S.view = 'revenue'; S.finEdit = { title: '', client: '', amount: '', currency: S.rev.c || 'NGN', date: today(), status: 'paid', tools: [], notes: '', project_id: '' }; paint(); scrollTo(0, 0) },
+    'fin-edit': (b) => { const x = (S.fin || []).find((y) => y.id === b.dataset.id); if (x) { S.finEdit = { ...x, tools: [...x.tools] }; paint(); scrollTo(0, 0) } },
+    'fin-cancel': () => { S.finEdit = null; paint() },
+    'fin-reload': () => { S.fin = null; S.finErr = ''; paint() },
+    'fin-del': (b) => {
+      const x = (S.fin || []).find((y) => y.id === b.dataset.id)
+      if (!x || !confirm(`Delete "${x.title}" from your revenue? This cannot be undone.`)) return
+      return withBusy(b, async () => { const r = await sb.from('finance').delete().eq('id', x.id); if (r.error) throw r.error; S.fin = null; paint(); toast('Entry deleted') })
+    },
+    'rev-month': (b) => { const m = +b.dataset.m; S.rev.m = S.rev.m === m ? 'all' : m; paint() },
     cancel: () => { S.edit = null; paint() },
     'rm-gal': (b) => { S.edit.gallery.splice(+b.dataset.i, 1); setGallery() },
     'rm-wire': (b) => { S.edit.wireframes.splice(+b.dataset.i, 1); setWire() },
@@ -269,7 +378,15 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
   }
 
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b) })
-  app.addEventListener('change', (e) => { if (e.target.matches('input[type=file]')) onFile(e.target) })
+  app.addEventListener('change', (e) => {
+    const t = e.target
+    if (t.matches('input[type=file]')) return onFile(t)
+    if (t.dataset.rev) { const k = t.dataset.rev; S.rev[k] = k === 'y' ? +t.value : k === 'm' ? (t.value === 'all' ? 'all' : +t.value) : t.value; paint() }
+    if (t.name === 'project_id' && t.form?.id === 'ff') {
+      const p = S.projects.find((x) => x.id === t.value); if (!p) return
+      const f = t.form.elements; if (!f.title.value) f.title.value = p.title; if (!f.client.value) f.client.value = p.client || ''; if (!f.tools.value) f.tools.value = (p.tools || []).join(', ')
+    }
+  })
   app.addEventListener('input', (e) => {
     const t = e.target
     if (t.dataset.l) {
@@ -285,6 +402,7 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
     if (f.id === 'lf') return doLogin(f)
     if (f.id === 'pf') return withBusy(f.querySelector('[type=submit]'), () => saveProject(f))
     if (f.id === 'af') return withBusy(f.querySelector('[type=submit]'), () => saveAbout(f))
+    if (f.id === 'ff') return withBusy(f.querySelector('[type=submit]'), () => saveFin(f))
   })
   async function doLogin(f) {
     const b = f.querySelector('[type=submit]'), er = $('#lerr'), lab = b.querySelector('span')
