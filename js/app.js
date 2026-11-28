@@ -221,7 +221,7 @@
     return d
   }
 
-  let kill = () => {}, heroDone = false, L = null
+  let kill = () => {}, heroDone = false, L = null, wfObs = []
   function splitName() {
     const nm = $('.who h1 [data-f=name]')
     if (!nm || nm.querySelector('.ch')) return
@@ -329,9 +329,19 @@
       if ($('.bands')) { g.fromTo('.band-a', { rotate: -5 }, { rotate: -3, ease: 'none', scrollTrigger: { trigger: '.bands', start: 'top bottom', end: 'bottom top', scrub: true } }); g.fromTo('.band-b', { rotate: 4 }, { rotate: 2, ease: 'none', scrollTrigger: { trigger: '.bands', start: 'top bottom', end: 'bottom top', scrub: true } }) }
 
       g.utils.toArray('#p-wire .wf').forEach((el, i) => {
-        g.set(el, { x: (i % 2 ? 1 : -1) * (small ? 90 : 260), rotate: (i % 2 ? 1 : -1) * 7, scale: 0.9, opacity: 0 })
-        ScrollTrigger.create({ trigger: el, start: 'top 88%', once: true, onEnter: () => g.to(el, { x: 0, rotate: 0, scale: 1, opacity: 1, duration: 1.2, ease: 'back.out(1.25)' }) })
+        const dir = i % 2 ? 1 : -1, home = { x: 0, rotate: 0, scale: 1, opacity: 1 }
+        g.set(el, { x: dir * (small ? 90 : 260), rotate: dir * 7, scale: 0.9, opacity: 0 })
+        const io = new IntersectionObserver((es) => es.forEach((e) => {
+          if (e.isIntersecting) { g.to(el, { ...home, duration: 1.2, ease: 'back.out(1.25)', overwrite: true }); io.disconnect() }
+          else if (e.boundingClientRect.bottom < 0) { g.set(el, home); io.disconnect() }
+        }), { rootMargin: '0px 0px -10% 0px' })
+        io.observe(el); wfObs.push(io)
       })
+
+      let rt = 0
+      const later = () => { clearTimeout(rt); rt = setTimeout(() => ScrollTrigger.refresh(), 200) }
+      $$('img').forEach((im) => { if (!im.complete) im.addEventListener('load', later, { once: true }) })
+      addEventListener('load', later, { once: true })
 
       const rise = g.utils.toArray('.block > h2, .block > .lead, .trust, .contact h2, .form, .proj-top > *, .proj-text > *, .case > *, .about-top > div > *, .steps li:not([data-rv]), .mock > *, .gallery > *, .foot-top > *, .foot-bottom')
         .filter((el) => !el.hasAttribute('data-rv') && !el.hasAttribute('data-depth') && !el.hasAttribute('data-par') && !el.closest('[data-rv]') && !el.closest('#home') && !el.closest('#testimonials'))
@@ -346,7 +356,7 @@
 
       g.utils.toArray('[data-depth]').forEach((el) => g.fromTo(el, { rotateX: small ? 4 : 8, y: 40, opacity: 0.4, transformPerspective: 2000, transformOrigin: '50% 100%' }, { rotateX: 0, y: 0, opacity: 1, ease: 'none', scrollTrigger: { trigger: el, start: 'top 98%', end: 'top 50%', scrub: true } }))
     })
-    kill = () => { ctx.revert(); g.ticker.remove(tick); lenis.destroy(); L = null; deckApi = null; $$('.flipcur').forEach((x) => x.remove()); const ds = $('#testimonials'); if (ds) { ds.classList.remove('live'); ds.style.height = '' } }
+    kill = () => { wfObs.forEach((o) => o.disconnect()); wfObs = []; ctx.revert(); g.ticker.remove(tick); lenis.destroy(); L = null; deckApi = null; $$('.flipcur').forEach((x) => x.remove()); const ds = $('#testimonials'); if (ds) { ds.classList.remove('live'); ds.style.height = '' } }
   }
 
   document.addEventListener('click', (e) => {
