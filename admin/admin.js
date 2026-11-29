@@ -22,12 +22,12 @@
   }
   const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey)
 
-  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false, me: null, noAccess: false, team: null, teamEdit: null, recover: false, lmode: 'in', fin: null, finErr: '', finEdit: null, finBusy: false, rev: { y: new Date().getFullYear(), m: 'all', c: '', set: false } }
+  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false, me: null, noAccess: false, team: null, teamEdit: null, recover: false, lmode: 'in', inv: null, fin: null, finErr: '', finEdit: null, finBusy: false, rev: { y: new Date().getFullYear(), m: 'all', c: '', set: false } }
   const PERMS = [['projects', 'Projects', 'Add, edit and remove projects'], ['revenue', 'Revenue', 'See and edit revenue and invoices'], ['about', 'About', 'Edit the about page and contact details'], ['content', 'Content', 'Edit tools, services and testimonials']]
   const SET = [['team', 'Team', 'fa-user-group'], ['account', 'Account', 'fa-circle-user']]
   const can = (p) => !!S.me && (S.me.role === 'owner' || S.me.perms.includes(p))
   const avatar = (m, cls = '') => (m && m.avatar_url ? `<img class="av ${cls}" src="${esc(m.avatar_url)}" alt="">` : `<span class="av ${cls}">${esc(String((m && (m.name || m.email)) || '?').trim().charAt(0).toUpperCase())}</span>`)
-  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['revenue', 'Revenue', 'fa-chart-line'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
+  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['revenue', 'Revenue', 'fa-chart-line'], ['invoice', 'Invoices', 'fa-file-invoice'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
   const LISTS = {
     tools: { title: 'Tools and skills (the moving strip)', add: 'Add tool', blank: () => ({ name: '', logo: 'none' }), fields: [['name', 'Name', 'input'], ['logo', 'Logo', 'logo']], label: (x) => x.name },
     services: { title: 'Services', add: 'Add service', blank: () => ({ title: '', text: '' }), fields: [['title', 'Title', 'input'], ['text', 'Description', 'textarea']], label: (x) => x.title },
@@ -129,7 +129,7 @@ ${loginBody()}
     const cur = (NAV.concat(SET).find(([v]) => v === S.view) || NAV[0])[1]
     const mark = esc(String(D.brand || 'V').trim().charAt(0).toUpperCase())
     return `<div class="ad-app"><aside class="ad-side"><a class="ad-brand" href="../"><i>${mark}</i><span>${esc(D.brand)}<small>Admin</small></span></a>
-<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${navBtns(NAV.filter(([v]) => v === 'overview' || can(v)), '')}${S.me ? `<p class="ad-nav-h set">Settings</p>${navBtns(SET.filter(([v]) => v !== 'team' || S.me.role === 'owner'), 'set')}` : ''}</nav>
+<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${navBtns(NAV.filter(([v]) => v === 'overview' || can(v === 'invoice' ? 'revenue' : v)), '')}${S.me ? `<p class="ad-nav-h set">Settings</p>${navBtns(SET.filter(([v]) => v !== 'team' || S.me.role === 'owner'), 'set')}` : ''}</nav>
 <div class="ad-side-foot"><a href="../" target="_blank" rel="noreferrer"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>View site</a><button data-act="logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>Sign out</button></div></aside>
 <div class="ad-wrap"><header class="ad-top"><a class="ad-brand m" href="../"><i>${mark}</i></a><span class="ad-crumb">Dashboard / <b>${cur}</b></span><div class="ad-acts"><button class="ad-me-t" data-act="nav" data-v="account" aria-label="Your account">${avatar(S.me, 'sm')}</button><a class="ab" href="../" target="_blank" rel="noreferrer" aria-label="View site"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>View site</span></a><button class="ab" data-act="logout" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign out</span></button></div></header>
 <main class="ad-main">${inner}</main></div></div>`
@@ -195,9 +195,53 @@ ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
     if (!S.rev.set && S.fin.length) { const yrs = S.fin.map((x) => +x.date.slice(0, 4)); if (!yrs.includes(S.rev.y)) S.rev.y = Math.max(...yrs); S.rev.set = true }
     paint()
   }
+  const INVKEY = 'vk_invoice'
+  const invLoad = () => { try { return JSON.parse(localStorage.getItem(INVKEY) || 'null') } catch { return null } }
+  const invSave = (used) => { try { const k = invLoad() || {}; localStorage.setItem(INVKEY, JSON.stringify({ ...k, from: S.inv.from, pay: S.inv.pay, notes: S.inv.notes, cur: S.inv.cur, tax: S.inv.tax, ...(used ? { seq: used } : {}) })) } catch {} }
+  const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+  const money = (n, c) => { try { return new Intl.NumberFormat(c === 'NGN' ? 'en-NG' : 'en', { style: 'currency', currency: c, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) } catch { return `${c} ${(+n).toFixed(2)}` } }
+  function newInv() {
+    const k = invLoad() || {}, seq = (k.seq || 0) + 1
+    return { no: `INV-${new Date().getFullYear()}-${String(seq).padStart(3, '0')}`, date: today(), due: addDays(today(), 14), cur: k.cur || 'NGN', status: 'unpaid', from: k.from || { name: S.site?.name || D.name || '', email: S.site?.email || D.email || '', phone: S.site?.phone || D.phone || '', address: S.site?.location || D.location || '' }, to: { name: '', email: '', address: '' }, items: [{ d: '', q: 1, r: 0 }], disc: 0, tax: k.tax || 0, pay: k.pay || '', notes: k.notes ?? 'Thank you for your business.' }
+  }
+  const invCalc = (v) => { const sub = v.items.reduce((s, x) => s + (+x.q || 0) * (+x.r || 0), 0), disc = Math.min(sub, +v.disc || 0), tax = (sub - disc) * ((+v.tax || 0) / 100); return { sub, disc, tax, total: sub - disc + tax } }
+  const lines = (s) => esc(s || '').replace(/\n/g, '<br>')
+  function invoiceHTML(v) {
+    const t = invCalc(v), m = (n) => money(n, v.cur), f = v.from, to = v.to
+    const sp = (x) => (x ? `<span>${lines(x)}</span>` : '')
+    const rows = v.items.filter((x) => x.d || +x.r).map((x) => `<tr><td>${lines(x.d)}</td><td>${+x.q || 0}</td><td>${m(+x.r || 0)}</td><td>${m((+x.q || 0) * (+x.r || 0))}</td></tr>`).join('') || '<tr><td class="iv-ph" colspan="4">Add a line item to see it here</td></tr>'
+    return `<div class="iv"><header class="iv-top"><div><h2>Invoice</h2><p class="iv-no">${esc(v.no)}</p></div><div class="iv-from"><b>${esc(f.name) || 'Your name'}</b>${sp(f.address)}${sp(f.email)}${sp(f.phone)}</div></header>
+<div class="iv-meta"><div class="iv-to"><small>Billed to</small><b${to.name ? '' : ' class="iv-ph"'}>${esc(to.name) || 'Client name'}</b>${sp(to.address)}${sp(to.email)}</div><div><small>Issued</small><b>${dlabel(v.date)}</b></div><div><small>Due</small><b>${dlabel(v.due)}</b></div></div>
+<div class="iv-due"><span>Amount due</span><b>${m(v.status === 'paid' ? 0 : t.total)}</b></div>
+<table class="iv-t"><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="iv-sum"><div><span>Subtotal</span><b>${m(t.sub)}</b></div>${t.disc ? `<div><span>Discount</span><b>-${m(t.disc)}</b></div>` : ''}${+v.tax ? `<div><span>Tax (${+v.tax}%)</span><b>${m(t.tax)}</b></div>` : ''}<div class="iv-tot"><span>Total</span><b>${m(t.total)}</b></div></div>
+<footer class="iv-foot">${v.pay ? `<div><small>Payment details</small><p>${lines(v.pay)}</p></div>` : ''}${v.notes ? `<div><small>Notes</small><p>${lines(v.notes)}</p></div>` : ''}</footer>${v.status === 'paid' ? '<div class="iv-stamp">Paid</div>' : ''}</div>`
+  }
+  function fitInv() {
+    const w = $('#iv-fit'), d = w && w.firstElementChild
+    if (!d) return
+    const s = Math.min(1, w.clientWidth / 794)
+    d.style.transform = `scale(${s})`; w.style.height = `${d.offsetHeight * s}px`
+  }
+  function invoice() {
+    const v = S.inv, ip = (p, val, extra = '') => `<input data-inv="${p}" value="${esc(val ?? '')}" ${extra}>`
+    const row = (x, i) => `<div class="iv-row"><div class="af"><span>Description</span><textarea data-inv="items.${i}.d" rows="2" placeholder="What you did">${esc(x.d)}</textarea></div><div class="iv-nums"><div class="af"><span>Qty</span>${ip(`items.${i}.q`, x.q, 'type="number" min="0" step="any" inputmode="decimal"')}</div><div class="af"><span>Rate</span>${ip(`items.${i}.r`, x.r, 'type="number" min="0" step="any" inputmode="decimal"')}</div><button type="button" class="ab" data-act="inv-rm" data-i="${i}" aria-label="Remove line"${v.items.length < 2 ? ' disabled' : ''}><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></div>`
+    const fills = (S.fin || []).slice(0, 40)
+    return `<div class="ad-bar"><div><h1 class="ad-h">Invoices</h1><p class="ad-mut">Fill in the details, then download a ready to send PDF.</p></div><div class="rv-acts"><button class="ab" data-act="inv-new"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span>New invoice</span></button><button class="ab pri" data-act="inv-pdf"><i class="fa-solid fa-download" aria-hidden="true"></i> <span>Download PDF</span></button></div></div>
+<div class="iv-grid"><div class="iv-form">
+${fills.length ? `<section class="ad-sec"><h3>Start from a revenue entry</h3><p class="ad-sub">Optional. Fills the client and the amount for you.</p><div class="af"><select data-inv-fill><option value="">Choose an entry</option>${fills.map((x) => `<option value="${x.id}">${esc(x.title)}${x.client ? ', ' + esc(x.client) : ''}, ${esc(fmt(x.amount, x.currency))}</option>`).join('')}</select></div></section>` : ''}
+<section class="ad-sec"><h3>Invoice</h3><div class="ad-2"><label class="af"><span>Invoice number</span>${ip('no', v.no)}</label><label class="af"><span>Currency</span><select data-inv="cur">${[['NGN', 'Naira (NGN)'], ['USD', 'US dollar (USD)'], ['GBP', 'Pound (GBP)'], ['EUR', 'Euro (EUR)']].map(([c, l]) => `<option value="${c}"${v.cur === c ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
+<div class="ad-3"><label class="af"><span>Issue date</span>${ip('date', v.date, 'type="date"')}</label><label class="af"><span>Due date</span>${ip('due', v.due, 'type="date"')}</label><label class="af"><span>Status</span><select data-inv="status"><option value="unpaid"${v.status === 'unpaid' ? ' selected' : ''}>Unpaid</option><option value="paid"${v.status === 'paid' ? ' selected' : ''}>Paid</option></select></label></div></section>
+<section class="ad-sec"><h3>Billed to</h3><label class="af"><span>Client name</span>${ip('to.name', v.to.name, 'autocomplete="off"')}</label><div class="ad-2"><label class="af"><span>Email</span>${ip('to.email', v.to.email, 'type="email" autocomplete="off"')}</label><label class="af"><span>Address</span>${ip('to.address', v.to.address, 'autocomplete="off"')}</label></div></section>
+<section class="ad-sec"><h3>Items</h3>${v.items.map(row).join('')}<button type="button" class="ab" data-act="inv-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add line</button>
+<div class="ad-2 iv-adj"><label class="af"><span>Discount (amount)</span>${ip('disc', v.disc, 'type="number" min="0" step="any" inputmode="decimal"')}</label><label class="af"><span>Tax (%)</span>${ip('tax', v.tax, 'type="number" min="0" max="100" step="any" inputmode="decimal"')}</label></div></section>
+<section class="ad-sec"><h3>Payment and notes</h3><label class="af"><span>Payment details</span><textarea data-inv="pay" rows="3" placeholder="Bank name, account name, account number">${esc(v.pay)}</textarea></label><label class="af"><span>Notes</span><textarea data-inv="notes" rows="2">${esc(v.notes)}</textarea></label></section>
+<details class="ad-sec iv-from-d"><summary>Your details on the invoice</summary><div class="ad-2"><label class="af"><span>Name or business</span>${ip('from.name', v.from.name)}</label><label class="af"><span>Email</span>${ip('from.email', v.from.email, 'type="email"')}</label></div><div class="ad-2"><label class="af"><span>Phone</span>${ip('from.phone', v.from.phone)}</label><label class="af"><span>Address</span>${ip('from.address', v.from.address)}</label></div></details>
+</div><div class="iv-side"><div class="iv-fit" id="iv-fit">${invoiceHTML(v)}</div></div></div>`
+  }
   function revenue() {
     if (S.finEdit) return finForm()
-    const head = (extra = '') => `<div class="ad-bar"><div><h1 class="ad-h">Revenue</h1><p class="ad-mut">Private to you. Nothing on this page shows on the website.</p></div>${extra}</div>`
+    const head = (extra = '') => `<div class="ad-bar"><div><h1 class="ad-h">Sales and revenue</h1><p class="ad-mut">Track what you earn across projects, clients and months.</p></div>${extra}</div>`
     const add = '<button class="ab pri" data-act="fin-new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add entry</button>'
     if (S.fin === null) return head() + '<p class="ad-mut">Loading...</p>'
     if (S.finErr === 'missing') return head() + '<div class="ad-empty"><i class="fa-solid fa-database rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">One quick setup step</h2><p class="ad-mut">The revenue table is not in your database yet. In Supabase open SQL Editor, paste everything from <b>supabase/finance.sql</b>, click Run, then check again.</p><button class="ab pri" data-act="fin-reload">I have run it, check again</button></div>'
@@ -240,7 +284,7 @@ ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
     const table = per.length
       ? per.map((x) => `<div class="rv-tr"><span class="rv-d">${dlabel(x.date)}</span><span class="rv-t"><b>${esc(x.title)}</b>${x.client ? `<small>${esc(x.client)}</small>` : ''}${x.notes ? `<small class="rv-note">${esc(x.notes)}</small>` : ''}</span><span class="rv-tl">${x.tools.map((t) => `<em>${esc(t)}</em>`).join('')}</span><span class="rv-s"><em class="badge ${x.status === 'paid' ? 'ok' : ''}">${x.status === 'paid' ? 'Paid' : 'Pending'}</em></span><span class="rv-a">${fmt(x.amount, c)}</span><span class="rv-x"><button class="ab sm" data-act="fin-edit" data-id="${x.id}" aria-label="Edit ${esc(x.title)}">Edit</button><button class="ab sm dan" data-act="fin-del" data-id="${x.id}" aria-label="Delete ${esc(x.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></span></div>`).join('')
       : `<p class="ad-mut" style="padding:1.5rem">Nothing recorded for ${label}.</p>`
-    return head(`<div class="rv-acts">${xl}${add}</div>`) + `${filters}
+    return head(`<div class="rv-acts">${xl}<button class="ab" data-act="nav" data-v="invoice"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> <span>Create invoice</span></button>${add}</div>`) + `${filters}
 <div class="rv-kpis">
 <div class="rv-hero"><span>Total revenue, ${label}</span><b>${fmt(total, c)}</b>${delta === null ? `<em class="rv-delta">No ${prevLabel} to compare</em>` : `<em class="rv-delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% vs ${prevLabel}</em>`}<div class="rv-split" aria-hidden="true"><i style="width:${total ? (paid / total) * 100 : 0}%"></i></div><small>${fmt(paid, c)} paid${pend ? `, ${fmt(pend, c)} pending` : ''}</small></div>
 <div class="rv-kpi"><i class="fa-solid fa-briefcase" aria-hidden="true"></i><b>${n}</b><span>${n === 1 ? 'Project' : 'Projects'}</span></div>
@@ -402,9 +446,12 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     if (!S.user) { app.innerHTML = login(); return }
     if (S.recover) { app.innerHTML = recovery(); return }
     if (S.noAccess) { app.innerHTML = noAccess(); return }
-    if (S.me && S.view !== 'overview' && S.view !== 'account' && !(S.view === 'team' ? S.me.role === 'owner' : can(S.view))) S.view = 'overview'
-    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : S.view === 'account' ? account() : S.view === 'team' ? team() : overview()
+    if (S.me && S.view !== 'overview' && S.view !== 'account' && !(S.view === 'team' ? S.me.role === 'owner' : can(S.view === 'invoice' ? 'revenue' : S.view))) S.view = 'overview'
+    if (S.view === 'invoice' && !S.inv) S.inv = newInv()
+    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : S.view === 'invoice' ? invoice() : S.view === 'account' ? account() : S.view === 'team' ? team() : overview()
     app.innerHTML = shell(view)
+    if (S.view === 'invoice') fitInv()
+    if (S.view === 'invoice' && S.fin === null && !S.finBusy && !S.loading) loadFin()
     if (S.view === 'team' && S.team === null && !S.me.legacy && !S.loading) loadTeam()
     if (S.view === 'revenue' && S.fin === null && !S.finBusy && !S.loading) loadFin()
     if (S.view === 'projects' && S.edit) { setCover(); setGallery(); setMock(); setWire(); setVideo() }
@@ -427,6 +474,20 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     pw: (b) => { const i = b.parentElement.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); b.innerHTML = `<i class="fa-regular ${show ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i>` },
     new: () => { S.view = 'projects'; S.edit = { slug: '', title: '', category: '', summary: '', description: '', client: '', role: '', year: '', tools: [], link: '', cover_url: '', gallery: [], video_url: '', mockups: [], wireframes: [], problem: '', approach: '', results: '', process: '', quote: '', quote_name: '', quote_role: '', published: true, fresh: true }; paint(); scrollTo(0, 0) },
     edit: (b) => { const p = S.projects.find((x) => x.id === b.dataset.id); if (p) { S.view = 'projects'; S.edit = { ...p, tools: [...(p.tools || [])], gallery: [...(p.gallery || [])], mockups: [...(p.mockups || [])], wireframes: [...(p.wireframes || [])], video_url: p.video_url || '', problem: p.problem || '', approach: p.approach || '', results: p.results || '', process: p.process || '', quote: p.quote || '', quote_name: p.quote_name || '', quote_role: p.quote_role || '' }; paint(); scrollTo(0, 0) } },
+    'inv-new': () => { S.inv = newInv(); paint() },
+    'inv-add': () => { S.inv.items.push({ d: '', q: 1, r: 0 }); paint() },
+    'inv-rm': (b) => { if (S.inv.items.length > 1) { S.inv.items.splice(+b.dataset.i, 1); paint() } },
+    'inv-pdf': (b) => withBusy(b, async () => {
+      const v = S.inv
+      if (!v.to.name.trim()) throw new Error('Add the client name first.')
+      if (!v.items.some((x) => x.d.trim() || +x.r)) throw new Error('Add at least one item.')
+      if (!window.html2pdf) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the PDF tool. Check your connection.')); document.head.appendChild(s) })
+      const host = document.createElement('div'); host.className = 'iv-host'; host.innerHTML = invoiceHTML(v); document.body.appendChild(host)
+      try {
+        await window.html2pdf().set({ margin: 0, filename: `${v.no}-${v.to.name.trim().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}.pdf`, image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' } }).from(host.firstElementChild).save()
+      } finally { host.remove() }
+      const n = +((v.no.match(/(\d+)$/) || [])[1] || 0); invSave(n || undefined); toast('Invoice downloaded')
+    }),
     lmode: (b) => { S.lmode = b.dataset.m; paint() },
     'avatar-rm': (b) => withBusy(b, async () => { await saveProfile($('#mf')?.elements.name.value.trim() || S.me.name || '', ''); paint(); toast('Photo removed') }),
     'tm-new': () => { S.teamEdit = { isNew: true, name: '', email: '', role: 'admin', perms: [] }; paint(); scrollTo(0, 0) },
@@ -527,8 +588,22 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     box.classList.remove('busy'); inp.value = ''
   }
 
+  addEventListener('resize', () => { if (S.view === 'invoice') fitInv() })
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b) })
+  function setInv(t) {
+    const p = t.dataset.inv.split('.'), last = p.pop(); let o = S.inv
+    for (const k of p) o = o[k]
+    o[last] = t.value
+    const w = $('#iv-fit'); if (w) { w.innerHTML = invoiceHTML(S.inv); fitInv() }
+    invSave()
+  }
   app.addEventListener('change', (e) => {
+    if (e.target.dataset.inv === 'cur' || e.target.dataset.inv === 'status') { setInv(e.target); return }
+    if (e.target.dataset.invFill !== undefined) {
+      const x = (S.fin || []).find((r) => String(r.id) === e.target.value)
+      if (x) { S.inv.to.name = x.client || S.inv.to.name; S.inv.items = [{ d: x.title, q: 1, r: x.amount }]; S.inv.cur = x.currency || S.inv.cur; S.inv.status = 'unpaid'; paint() }
+      return
+    }
     const t = e.target
     if (t.matches('input[type=file]')) return onFile(t)
     if (t.dataset.tm === 'role') { const own = t.value === 'owner'; app.querySelectorAll('#tm-perms input[name=perm]').forEach((c) => { c.disabled = own; if (own) c.checked = true }); return }
@@ -540,6 +615,7 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
   })
   app.addEventListener('input', (e) => {
     const t = e.target
+    if (t.dataset.inv) { setInv(t); return }
     if (t.dataset.l) {
       const row = S.lists[t.dataset.l][+t.dataset.i]; row[t.dataset.k] = t.value
       if (t.dataset.l === 'tools' && t.dataset.k === 'name' && (!row.logo || row.logo === 'none') && autoLogo(t.value)) { row.logo = autoLogo(t.value); const sel = t.closest('.ad-rep').querySelector('select'); if (sel) sel.value = row.logo }
