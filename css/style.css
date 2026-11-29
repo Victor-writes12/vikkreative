@@ -193,11 +193,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .deck-pin{--cw:min(36vw,170px)}.dk-b blockquote{font-size:.8rem}.dk-cap b{font-size:.85rem}.band-a,.band-b{top:30%}}
 @media(prefers-reduced-motion:reduce){.band-track{animation:none}}
 
-.pback{position:fixed;z-index:61;top:calc(1rem + env(safe-area-inset-top));left:clamp(.9rem,3vw,2rem);display:inline-flex;align-items:center;gap:.6rem;height:3rem;padding:0 1.15rem 0 .5rem;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:#1c1c1f;color:#f2f2f3;font:600 .95rem var(--f-body);box-shadow:0 14px 30px -14px rgba(0,0,0,.8);transition:background .3s,transform .4s var(--ease)}
-.pback i{display:grid;place-items:center;width:2.1rem;height:2.1rem;border-radius:50%;background:var(--ac);color:#fff;font-size:.9rem;transition:transform .4s var(--ease)}
-.pback:hover,.pback:focus-visible{background:#2a2a2e;transform:translateX(2px)}
-.pback:hover i,.pback:focus-visible i{transform:translateX(-4px)}
-.pback:active{transform:scale(.97)}
+.pback{position:fixed;z-index:61;top:calc(.9rem + env(safe-area-inset-top));left:clamp(.7rem,2.5vw,1.5rem);display:grid;place-items:center;width:2.4rem;height:2.4rem;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(28,28,31,.85);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;transition:background .25s,transform .35s var(--ease)}
+.pback:hover,.pback:focus-visible{background:#2a2a2e;transform:translateX(-2px)}
+.pback:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.pback:active{transform:scale(.94)}
 .bhead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:2rem}.bhead h2{margin:0}
 .bsel{display:flex;flex-direction:column;gap:.35rem;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
 .bsel select{min-width:14rem;padding:.8rem 2.6rem .8rem 1.1rem;border:1px solid var(--line);border-radius:999px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 1.1rem center;color:var(--fg);font:500 .95rem var(--f-body),system-ui,sans-serif;letter-spacing:0;text-transform:none;appearance:none;-webkit-appearance:none;cursor:pointer}

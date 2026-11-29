@@ -88,12 +88,12 @@
     projects.forEach((p) => list(p.category).forEach((c) => { if (!cats.includes(c)) cats.push(c) }))
     sec.hidden = !cats.length
     if (!cats.length) return
-    const keep = cats.includes(sel.value) ? sel.value : cats[0]
-    sel.innerHTML = cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')
+    const keep = cats.includes(sel.value) ? sel.value : 'All'
+    sel.innerHTML = ['All'].concat(cats).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')
     sel.value = keep
     const show = () => {
-      const items = projects.filter((p) => list(p.category).includes(sel.value))
-      out.innerHTML = items.map((p) => `<a class="bc" href="project?p=${encodeURIComponent(p.slug)}">${p.src ? `<span class="bc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy"></span>` : ''}<span class="bc-t"><b>${esc(p.title)}</b><small>${esc(sel.value)}</small></span></a>`).join('')
+      const items = sel.value === 'All' ? projects : projects.filter((p) => list(p.category).includes(sel.value))
+      out.innerHTML = items.map((p) => `<a class="bc" href="project?p=${encodeURIComponent(p.slug)}">${p.src ? `<span class="bc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy"></span>` : ''}<span class="bc-t"><b>${esc(p.title)}</b><small>${esc(sel.value === 'All' ? list(p.category)[0] || '' : sel.value)}</small></span></a>`).join('')
       fixLinks()
     }
     sel.onchange = show
