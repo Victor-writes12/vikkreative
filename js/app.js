@@ -94,6 +94,7 @@
     const show = () => {
       const items = projects.filter((p) => list(p.category).includes(sel.value))
       out.innerHTML = items.map((p) => `<a class="bc" href="project?p=${encodeURIComponent(p.slug)}">${p.src ? `<span class="bc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy"></span>` : ''}<span class="bc-t"><b>${esc(p.title)}</b><small>${esc(sel.value)}</small></span></a>`).join('')
+      fixLinks()
     }
     sel.onchange = show
     show()
