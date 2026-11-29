@@ -235,3 +235,10 @@ body.ad{background:var(--bg);color:var(--fg)}
 .rv-tf{grid-template-columns:1fr auto;padding:1rem}.rv-tf .rv-a{grid-column:auto;color:#fff}
 .ad-nav button{font-size:.66rem}
 }
+
+.rv-acts{display:flex;flex-wrap:wrap;gap:.6rem}
+.rv-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem;align-items:start}
+.rv-pie{display:flex;flex-wrap:wrap;align-items:center;gap:1.5rem}.rv-pie svg{width:10.5rem;height:10.5rem;flex:none}
+.rv-pt{font:600 22px var(--f-head);fill:#101218}.rv-ps{font:500 9px var(--f-body);fill:#6b7280}
+.rv-leg{display:grid;flex:1;min-width:10rem;gap:.6rem;margin:0;padding:0;list-style:none}.rv-leg li{display:flex;align-items:center;gap:.6rem;font-size:.9rem}.rv-leg i{width:.75rem;height:.75rem;border-radius:3px;flex:none}.rv-leg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1100px){.rv-grid2{grid-template-columns:1fr}}

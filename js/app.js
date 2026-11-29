@@ -81,6 +81,24 @@
 
   const zcard = (p) => `<a class="zc" data-rv href="project?p=${encodeURIComponent(p.slug)}"><div class="zc-in"><div class="pills">${pills(p.category)}</div><h3>${esc(p.title)}</h3>${p.summary ? `<p class="zc-sum">${esc(p.summary)}</p>` : ''}${p.src ? `<div class="zc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy" style="view-transition-name:${vt(p.slug)}"></div>` : ''}</div></a>`
 
+  function browse(projects) {
+    const sec = $('#browse'), sel = $('#browse-cat'), out = $('#browse-list')
+    if (!sec || !sel || !out) return
+    const cats = []
+    projects.forEach((p) => list(p.category).forEach((c) => { if (!cats.includes(c)) cats.push(c) }))
+    sec.hidden = !cats.length
+    if (!cats.length) return
+    const keep = cats.includes(sel.value) ? sel.value : cats[0]
+    sel.innerHTML = cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')
+    sel.value = keep
+    const show = () => {
+      const items = projects.filter((p) => list(p.category).includes(sel.value))
+      out.innerHTML = items.map((p) => `<a class="bc" href="project?p=${encodeURIComponent(p.slug)}">${p.src ? `<span class="bc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy"></span>` : ''}<span class="bc-t"><b>${esc(p.title)}</b><small>${esc(sel.value)}</small></span></a>`).join('')
+    }
+    sel.onchange = show
+    show()
+  }
+
   function strips(projects) {
     const a = $('#strip-a'), b = $('#strip-b')
     if (!a || !b) return
@@ -122,6 +140,7 @@
     const groups = []
     d.projects.forEach((p) => { const c = list(p.category)[0] || 'More work'; let g = groups.find((x) => x.c === c); if (!g) groups.push((g = { c, items: [] })); g.items.push(p) })
     set('#work-list', `<div class="zgrid">${groups.flatMap((g) => g.items).map(zcard).join('')}</div>`)
+    browse(d.projects)
     set('#cards', d.services.map((s) => `<article class="glass tilt"><div class="tilt-in"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div></article>`).join(''))
     set('#foot-services', d.services.map((s) => `<li><a href="./#services">${esc(s.title)}</a></li>`).join(''))
     renderTools(d.tools)

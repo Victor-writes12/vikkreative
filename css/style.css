@@ -198,6 +198,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .pback:hover,.pback:focus-visible{background:#2a2a2e;transform:translateX(2px)}
 .pback:hover i,.pback:focus-visible i{transform:translateX(-4px)}
 .pback:active{transform:scale(.97)}
+.bhead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:2rem}.bhead h2{margin:0}
+.bsel{display:flex;flex-direction:column;gap:.35rem;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
+.bsel select{min-width:14rem;padding:.8rem 2.6rem .8rem 1.1rem;border:1px solid var(--line);border-radius:999px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 1.1rem center;color:var(--fg);font:500 .95rem var(--f-body),system-ui,sans-serif;letter-spacing:0;text-transform:none;appearance:none;-webkit-appearance:none;cursor:pointer}
+.bsel select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem}
+.bc{display:block;overflow:hidden;border:1px solid var(--line);border-radius:22px;background:var(--card);animation:bcin .5s var(--ease) both;transition:border-color .3s,transform .5s var(--ease)}
+.bc:hover{border-color:rgba(255,255,255,.22);transform:translateY(-4px)}
+.bc-img{display:block;aspect-ratio:808/632;overflow:hidden;background:var(--card2)}.bc-img img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .9s var(--ease)}.bc:hover .bc-img img{transform:scale(1.05)}
+.bc-t{display:flex;flex-direction:column;gap:.25rem;padding:1rem 1.2rem 1.2rem}.bc-t b{font-size:1.05rem;letter-spacing:-.02em}.bc-t small{font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:var(--mut)}
+@keyframes bcin{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.bc{animation:none}}
+@media(max-width:600px){.bgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}.bsel,.bsel select{width:100%}.bc-t{padding:.8rem .9rem 1rem}}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 

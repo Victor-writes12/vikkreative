@@ -179,6 +179,7 @@ ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
     if (S.finErr === 'missing') return head() + '<div class="ad-empty"><i class="fa-solid fa-database rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">One quick setup step</h2><p class="ad-mut">The revenue table is not in your database yet. In Supabase open SQL Editor, paste everything from <b>supabase/finance.sql</b>, click Run, then check again.</p><button class="ab pri" data-act="fin-reload">I have run it, check again</button></div>'
     if (S.finErr) return head() + `<div class="ad-empty"><p class="ad-mut">${esc(S.finErr)}</p><button class="ab" data-act="fin-reload">Try again</button></div>`
     if (!S.fin.length) return head(add) + '<div class="ad-empty"><i class="fa-solid fa-chart-line rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">Track what you earn</h2><p class="ad-mut">Add the work you have done with the amount, the client and the tools you used. This page turns it into yearly and monthly revenue, top clients and more.</p><button class="ab pri" data-act="fin-new">Add your first entry</button></div>'
+    const xl = '<button class="ab" data-act="rev-xlsx"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Download Excel</button>'
     const R = S.rev, curs = [...new Set(S.fin.map((x) => x.currency))]
     if (!curs.includes(R.c)) R.c = curs.map((c) => [c, S.fin.filter((x) => x.currency === c).length]).sort((a, b) => b[1] - a[1])[0][0]
     const c = R.c, rows = S.fin.filter((x) => x.currency === c)
@@ -206,10 +207,16 @@ ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
     const filters = `<div class="rv-filters">${sel('y', years.map((y) => [y, y]), R.y)}${sel('m', [['all', 'Whole year'], ...MFULL.map((m, i) => [i, m])], R.m)}${curs.length > 1 ? sel('c', curs.map((x) => [x, x]), c) : ''}</div>`
     const bars = monthly.map((m, i) => { const t = m.p + m.w; return `<button type="button" class="rv-col${R.m === i ? ' on' : ''}" data-act="rev-month" data-m="${i}" title="${MFULL[i]}: ${fmt(t, c)}"><span class="rv-val">${t ? fmt(t, c, true) : ''}</span><span class="rv-bar"><i class="w" style="height:${(m.w / max) * 100}%"></i><i class="p" style="height:${(m.p / max) * 100}%"></i></span><span class="rv-m">${MONTHS[i]}</span></button>` }).join('')
     const top = clients.slice(0, 6).map(([k, v]) => `<li><div class="rv-row"><b>${esc(k)}</b><span>${fmt(v, c)}</span></div><div class="rv-track"><i style="width:${total ? (v / total) * 100 : 0}%"></i></div><small>${total ? Math.round((v / total) * 100) : 0}% of ${label}</small></li>`).join('')
+    const PAL = ['#101218', '#e5372f', '#4b5563', '#9aa1b0', '#c9ccd3', '#e6e7ea']
+    const slices = clients.length > 5 ? [...clients.slice(0, 5), ['Others', clients.slice(5).reduce((s, x) => s + x[1], 0)]] : clients
+    const R0 = 52, CIRC = 2 * Math.PI * R0
+    let off = 0
+    const arcs = slices.map(([k, v], i) => { const len = total ? (v / total) * CIRC : 0, s = `<circle cx="70" cy="70" r="${R0}" fill="none" stroke="${PAL[i]}" stroke-width="22" stroke-dasharray="${len} ${CIRC - len}" stroke-dashoffset="${-off}" transform="rotate(-90 70 70)"><title>${esc(k)}: ${fmt(v, c)}</title></circle>`; off += len; return s }).join('')
+    const donut = slices.length ? `<div class="rv-pie"><svg viewBox="0 0 140 140" role="img" aria-label="Revenue share by client"><circle cx="70" cy="70" r="${R0}" fill="none" stroke="#eef0f3" stroke-width="22"/>${arcs}<text x="70" y="67" text-anchor="middle" class="rv-pt">${clients.length}</text><text x="70" y="83" text-anchor="middle" class="rv-ps">${clients.length === 1 ? 'client' : 'clients'}</text></svg><ul class="rv-leg">${slices.map(([k, v], i) => `<li><i style="background:${PAL[i]}"></i><span>${esc(k)}</span><b>${total ? Math.round((v / total) * 100) : 0}%</b></li>`).join('')}</ul></div>` : '<p class="ad-mut">Nothing to chart yet.</p>'
     const table = per.length
       ? per.map((x) => `<div class="rv-tr"><span class="rv-d">${dlabel(x.date)}</span><span class="rv-t"><b>${esc(x.title)}</b>${x.client ? `<small>${esc(x.client)}</small>` : ''}${x.notes ? `<small class="rv-note">${esc(x.notes)}</small>` : ''}</span><span class="rv-tl">${x.tools.map((t) => `<em>${esc(t)}</em>`).join('')}</span><span class="rv-s"><em class="badge ${x.status === 'paid' ? 'ok' : ''}">${x.status === 'paid' ? 'Paid' : 'Pending'}</em></span><span class="rv-a">${fmt(x.amount, c)}</span><span class="rv-x"><button class="ab sm" data-act="fin-edit" data-id="${x.id}" aria-label="Edit ${esc(x.title)}">Edit</button><button class="ab sm dan" data-act="fin-del" data-id="${x.id}" aria-label="Delete ${esc(x.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></span></div>`).join('')
       : `<p class="ad-mut" style="padding:1.5rem">Nothing recorded for ${label}.</p>`
-    return head(add) + `${filters}
+    return head(`<div class="rv-acts">${xl}${add}</div>`) + `${filters}
 <div class="rv-kpis">
 <div class="rv-hero"><span>Total revenue, ${label}</span><b>${fmt(total, c)}</b>${delta === null ? `<em class="rv-delta">No ${prevLabel} to compare</em>` : `<em class="rv-delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% vs ${prevLabel}</em>`}<div class="rv-split" aria-hidden="true"><i style="width:${total ? (paid / total) * 100 : 0}%"></i></div><small>${fmt(paid, c)} paid${pend ? `, ${fmt(pend, c)} pending` : ''}</small></div>
 <div class="rv-kpi"><i class="fa-solid fa-briefcase" aria-hidden="true"></i><b>${n}</b><span>${n === 1 ? 'Project' : 'Projects'}</span></div>
@@ -221,7 +228,8 @@ ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
 <section class="ad-card rv-chart"><div class="rv-head"><h2 class="ad-h2">Monthly revenue, ${R.y}</h2><div class="rv-key"><span><i class="p"></i>Paid</span><span><i class="w"></i>Pending</span></div></div><div class="rv-bars">${bars}</div><p class="ad-mut rv-hint">Tap a month to filter everything below.</p></section>
 <section class="ad-card"><h2 class="ad-h2">Top clients</h2>${top ? `<ul class="rv-clients">${top}</ul>` : '<p class="ad-mut">No clients recorded.</p>'}</section>
 </div>
-<section class="ad-card"><h2 class="ad-h2">Tools used</h2>${tools.length ? `<div class="rv-chips">${tools.map(([t, k]) => `<span class="rv-chip">${esc(t)}<b>${k}</b></span>`).join('')}</div>` : '<p class="ad-mut">Add tools to your entries to see which ones you use most.</p>'}</section>
+<div class="rv-grid2"><section class="ad-card"><h2 class="ad-h2">Revenue share by client</h2>${donut}</section>
+<section class="ad-card"><h2 class="ad-h2">Tools used</h2>${tools.length ? `<div class="rv-chips">${tools.map(([t, k]) => `<span class="rv-chip">${esc(t)}<b>${k}</b></span>`).join('')}</div>` : '<p class="ad-mut">Add tools to your entries to see which ones you use most.</p>'}</section></div>
 <section class="ad-card rv-ledger"><div class="rv-head"><h2 class="ad-h2">Work and invoices, ${label}</h2><span class="ad-mut">${n} ${n === 1 ? 'entry' : 'entries'}</span></div>
 <div class="rv-table"><div class="rv-th"><span>Date</span><span>Project</span><span>Tools</span><span>Status</span><span class="rv-a">Amount</span><span></span></div>${table}${n ? `<div class="rv-tf"><span>Total</span><span class="rv-a">${fmt(total, c)}</span></div>` : ''}</div></section>`
   }
@@ -316,6 +324,26 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
       const x = (S.fin || []).find((y) => y.id === b.dataset.id)
       if (!x || !confirm(`Delete "${x.title}" from your revenue? This cannot be undone.`)) return
       return withBusy(b, async () => { const r = await sb.from('finance').delete().eq('id', x.id); if (r.error) throw r.error; S.fin = null; paint(); toast('Entry deleted') })
+    },
+    'rev-xlsx': async (b) => {
+      const R = S.rev, c = R.c, mOf = (x) => +x.date.slice(5, 7) - 1
+      const per = S.fin.filter((x) => x.currency === c && +x.date.slice(0, 4) === R.y && (R.m === 'all' || mOf(x) === R.m)).sort((x, y) => (x.date < y.date ? -1 : 1))
+      if (!per.length) return toast('Nothing to download for this period', 'err')
+      b.disabled = true
+      try {
+        if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Could not load the Excel library')); document.head.appendChild(s) })
+        const X = window.XLSX, wb = X.utils.book_new(), label = R.m === 'all' ? String(R.y) : `${MFULL[R.m]} ${R.y}`
+        const rows = per.map((x) => ({ Date: x.date, Project: x.title, Client: x.client || '', Tools: (x.tools || []).join(', '), Status: x.status, Amount: x.amount, Currency: x.currency, Notes: x.notes || '' }))
+        const ws = X.utils.json_to_sheet(rows); ws['!cols'] = [{ wch: 12 }, { wch: 34 }, { wch: 22 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 9 }, { wch: 30 }]
+        X.utils.book_append_sheet(wb, ws, 'Entries')
+        const cl = {}; per.forEach((x) => { const k = x.client || 'No client name'; cl[k] = cl[k] || { Client: k, Projects: 0, Total: 0 }; cl[k].Projects++; cl[k].Total += x.amount })
+        const tot = per.reduce((s, x) => s + x.amount, 0), paid = per.filter((x) => x.status === 'paid').reduce((s, x) => s + x.amount, 0)
+        const sm = [['Period', label], ['Currency', c], ['Projects', per.length], ['Total', tot], ['Paid', paid], ['Pending', tot - paid], [], ['Client', 'Projects', 'Total', 'Share']].concat(Object.values(cl).sort((x, y) => y.Total - x.Total).map((r) => [r.Client, r.Projects, r.Total, tot ? Math.round((r.Total / tot) * 1000) / 10 + '%' : '']))
+        const ws2 = X.utils.aoa_to_sheet(sm); ws2['!cols'] = [{ wch: 26 }, { wch: 14 }, { wch: 16 }, { wch: 10 }]
+        X.utils.book_append_sheet(wb, ws2, 'Summary')
+        X.writeFile(wb, `vikkreative-revenue-${label.replace(/\s+/g, '-').toLowerCase()}.xlsx`)
+      } catch (e) { toast(e.message || 'Download failed', 'err') }
+      b.disabled = false
     },
     'rev-month': (b) => { const m = +b.dataset.m; S.rev.m = S.rev.m === m ? 'all' : m; paint() },
     cancel: () => { S.edit = null; paint() },
