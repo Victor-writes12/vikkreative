@@ -1,0 +1,26 @@
+-- Team and account settings. Run ONCE in Supabase: SQL Editor > New query > paste all > Run. Safe to run again.
+alter table public.admins add column if not exists name text not null default '';
+alter table public.admins add column if not exists role text not null default 'admin';
+alter table public.admins add column if not exists perms text[] not null default '{}';
+alter table public.admins add column if not exists avatar_url text not null default '';
+alter table public.admins add column if not exists created_at timestamptz not null default now();
+update public.admins set role = 'owner' where not exists (select 1 from public.admins a where a.role = 'owner');
+create or replace function public.is_admin() returns boolean language sql security definer set search_path = '' stable as $$ select exists (select 1 from public.admins a join auth.users u on lower(u.email) = lower(a.email) where u.id = auth.uid() and u.email_confirmed_at is not null) $$;
+create or replace function public.is_owner() returns boolean language sql security definer set search_path = '' stable as $$ select exists (select 1 from public.admins a join auth.users u on lower(u.email) = lower(a.email) where u.id = auth.uid() and u.email_confirmed_at is not null and a.role = 'owner') $$;
+create or replace function public.has_perm(p text) returns boolean language sql security definer set search_path = '' stable as $$ select exists (select 1 from public.admins a join auth.users u on lower(u.email) = lower(a.email) where u.id = auth.uid() and u.email_confirmed_at is not null and (a.role = 'owner' or p = any(a.perms))) $$;
+drop policy if exists "admins read" on public.admins;
+drop policy if exists "admins owner write" on public.admins;
+create policy "admins read" on public.admins for select to authenticated using (lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')) or public.is_owner());
+create policy "admins owner write" on public.admins for all to authenticated using (public.is_owner()) with check (public.is_owner());
+create or replace function public.admins_keep_owner() returns trigger language plpgsql as $$ begin if old.role = 'owner' and (tg_op = 'DELETE' or new.role <> 'owner') and not exists (select 1 from public.admins a where a.role = 'owner' and lower(a.email) <> lower(old.email)) then raise exception 'There must always be at least one owner.'; end if; if tg_op = 'DELETE' then return old; end if; return new; end $$;
+drop trigger if exists admins_keep_owner on public.admins;
+create trigger admins_keep_owner before update or delete on public.admins for each row execute function public.admins_keep_owner();
+create or replace function public.update_my_profile(p_name text, p_avatar text) returns void language sql security definer set search_path = '' as $$ update public.admins set name = left(coalesce(p_name, ''), 80), avatar_url = case when coalesce(p_avatar, '') = '' or p_avatar like 'https://%' then left(coalesce(p_avatar, ''), 500) else avatar_url end where lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')) $$;
+revoke all on function public.update_my_profile(text, text) from public, anon;
+grant execute on function public.update_my_profile(text, text) to authenticated;
+drop policy if exists "projects admin all" on public.projects;
+create policy "projects admin all" on public.projects for all to authenticated using (public.has_perm('projects')) with check (public.has_perm('projects'));
+drop policy if exists "site admin all" on public.site_settings;
+create policy "site admin all" on public.site_settings for all to authenticated using (public.has_perm('about') or public.has_perm('content')) with check (public.has_perm('about') or public.has_perm('content'));
+do $$ begin if to_regclass('public.finance') is not null then execute 'drop policy if exists "finance admin all" on public.finance'; execute 'create policy "finance admin all" on public.finance for all to authenticated using (public.has_perm(''revenue'')) with check (public.has_perm(''revenue''))'; end if; end $$;
+select 'team ready' as result;

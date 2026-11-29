@@ -22,7 +22,11 @@
   }
   const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey)
 
-  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false, fin: null, finErr: '', finEdit: null, finBusy: false, rev: { y: new Date().getFullYear(), m: 'all', c: '', set: false } }
+  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false, me: null, noAccess: false, team: null, teamEdit: null, recover: false, lmode: 'in', fin: null, finErr: '', finEdit: null, finBusy: false, rev: { y: new Date().getFullYear(), m: 'all', c: '', set: false } }
+  const PERMS = [['projects', 'Projects', 'Add, edit and remove projects'], ['revenue', 'Revenue', 'See and edit revenue and invoices'], ['about', 'About', 'Edit the about page and contact details'], ['content', 'Content', 'Edit tools, services and testimonials']]
+  const SET = [['team', 'Team', 'fa-user-group'], ['account', 'Account', 'fa-circle-user']]
+  const can = (p) => !!S.me && (S.me.role === 'owner' || S.me.perms.includes(p))
+  const avatar = (m, cls = '') => (m && m.avatar_url ? `<img class="av ${cls}" src="${esc(m.avatar_url)}" alt="">` : `<span class="av ${cls}">${esc(String((m && (m.name || m.email)) || '?').trim().charAt(0).toUpperCase())}</span>`)
   const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['revenue', 'Revenue', 'fa-chart-line'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
   const LISTS = {
     tools: { title: 'Tools and skills (the moving strip)', add: 'Add tool', blank: () => ({ name: '', logo: 'none' }), fields: [['name', 'Name', 'input'], ['logo', 'Logo', 'logo']], label: (x) => x.name },
@@ -40,6 +44,8 @@
   async function boot() {
     S.loading = true; S.fin = null; S.finBusy = false; paint()
     try {
+      await loadMe()
+      if (S.noAccess) { S.loading = false; paint(); return }
       await loadProjects()
       const s = await sb.from('site_settings').select('data').eq('id', 1).maybeSingle()
       if (s.error) throw s.error
@@ -64,10 +70,10 @@
       return b && b.type === 'image/webp' ? b : file
     } catch { return file }
   }
-  async function upload(file, folder) {
+  async function upload(file, folder, maxW) {
     const isVideo = /^video\//.test(file.type), isSvg = file.type === 'image/svg+xml'
     if (isSvg && file.size > 2 * 1024 * 1024) throw new Error('That SVG is over 2 MB. Export a simpler one.')
-    const blob = isVideo || isSvg ? file : await toWebp(file), ext = isSvg ? 'svg' : isVideo ? (file.type === 'video/webm' ? 'webm' : 'mp4') : blob.type === 'image/webp' ? 'webp' : (file.name.split('.').pop() || 'jpg').toLowerCase()
+    const blob = isVideo || isSvg ? file : await toWebp(file, maxW), ext = isSvg ? 'svg' : isVideo ? (file.type === 'video/webm' ? 'webm' : 'mp4') : blob.type === 'image/webp' ? 'webp' : (file.name.split('.').pop() || 'jpg').toLowerCase()
     const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
     const r = await sb.storage.from('portfolio').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
     if (r.error) throw r.error
@@ -83,6 +89,28 @@
   const vprev = (u) => (u ? `<div class="pv wide"><video src="${esc(imgSrc(u))}" muted controls playsinline preload="metadata"></video><button type="button" data-act="rm-vid" aria-label="Remove video"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '<span class="ad-none">No video yet</span>')
   const vuploader = (label, id, target) => `<div class="ad-up"><b>${label}</b><div class="ad-prev" id="${id}"></div><label class="ad-file"><i class="fa-solid fa-film" aria-hidden="true"></i> Choose video<input type="file" accept="video/mp4,video/webm" data-up="${target}"></label></div>`
 
+  function loginBody() {
+    const m = S.lmode, up = m === 'up', rs = m === 'reset'
+    const title = rs ? 'Reset your password' : up ? 'Create your account' : 'Welcome back', sub = rs ? 'Enter your email and we will send you a link.' : up ? 'Use the email the site owner added you with.' : 'Sign in to manage your website.'
+    const pw = (n, ph, ac) => `<label class="lg-f"><span>${n === 'password' ? 'Password' : 'Confirm password'}</span><div class="lg-inp"><i class="fa-solid fa-lock" aria-hidden="true"></i><input name="${n}" type="password" required autocomplete="${ac}" placeholder="${ph}"><button type="button" class="lg-eye" data-act="pw" aria-label="Show password"><i class="fa-regular fa-eye" aria-hidden="true"></i></button></div></label>`
+    return `<h1 class="lg-title">${title}</h1><p class="lg-sub">${sub}</p>
+<form id="lf" novalidate>
+<label class="lg-f"><span>Email</span><div class="lg-inp"><i class="fa-regular fa-envelope" aria-hidden="true"></i><input name="email" type="email" required autocomplete="username" inputmode="email" placeholder="you@example.com"></div></label>
+${rs ? '' : pw('password', up ? 'At least 8 characters' : 'Enter your password', up ? 'new-password' : 'current-password')}${up ? pw('confirm', 'Repeat the password', 'new-password') : ''}
+<button class="lg-btn" type="submit"><span>${rs ? 'Send reset link' : up ? 'Create account' : 'Sign in'}</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
+<p class="ad-err" id="lerr" role="alert"></p></form>
+<div class="lg-links">${m === 'in' ? '<button type="button" data-act="lmode" data-m="reset">Forgot password?</button><button type="button" data-act="lmode" data-m="up">New team member? Create account</button>' : '<button type="button" data-act="lmode" data-m="in">Back to sign in</button>'}</div>`
+  }
+  function recovery() {
+    return `<div class="lg"><main class="lg-main"><div class="lg-card"><h1 class="lg-title">Choose a new password</h1><p class="lg-sub">Use at least 8 characters.</p>
+<form id="rf" novalidate>
+<label class="lg-f"><span>New password</span><div class="lg-inp"><i class="fa-solid fa-lock" aria-hidden="true"></i><input name="nw" type="password" required autocomplete="new-password" placeholder="New password"></div></label>
+<label class="lg-f"><span>Confirm password</span><div class="lg-inp"><i class="fa-solid fa-lock" aria-hidden="true"></i><input name="cf" type="password" required autocomplete="new-password" placeholder="Repeat the password"></div></label>
+<button class="lg-btn" type="submit"><span>Save password</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button><p class="ad-err" id="lerr" role="alert"></p></form></div></main></div>`
+  }
+  function noAccess() {
+    return `<div class="lg"><main class="lg-main"><div class="lg-card"><h1 class="lg-title">No access yet</h1><p class="lg-sub">${esc(S.user.email)} is signed in, but it has not been added as an admin. Ask the site owner to add it under Team, then sign in again.</p><button class="lg-btn" data-act="logout"><span>Sign out</span><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i></button></div></main></div>`
+  }
   function login() {
     return `<div class="lg">
 <aside class="lg-side"><img class="lg-bg" src="../images/hero.webp" alt=""><div class="lg-shade"></div>
@@ -92,22 +120,18 @@
 <p class="lg-foot">&copy; ${new Date().getFullYear()} ${esc(D.brand)}</p></div></aside>
 <main class="lg-main"><div class="lg-card">
 <a class="lg-mbrand" href="../">${esc(D.brand)}</a>
-<h1 class="lg-title">Welcome back</h1><p class="lg-sub">Sign in to manage your website.</p>
-<form id="lf" novalidate>
-<label class="lg-f"><span>Email</span><div class="lg-inp"><i class="fa-regular fa-envelope" aria-hidden="true"></i><input name="email" type="email" required autocomplete="username" inputmode="email" placeholder="you@example.com"></div></label>
-<label class="lg-f"><span>Password</span><div class="lg-inp"><i class="fa-solid fa-lock" aria-hidden="true"></i><input name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"><button type="button" class="lg-eye" data-act="pw" aria-label="Show password"><i class="fa-regular fa-eye" aria-hidden="true"></i></button></div></label>
-<button class="lg-btn" type="submit"><span>Sign in</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>
-<p class="ad-err" id="lerr" role="alert"></p></form>
+${loginBody()}
 <a class="lg-back" href="../"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to website</a>
 </div></main></div>`
   }
+  const navBtns = (list, c) => list.map(([v, l, i]) => `<button${c ? ` class="${c}"` : ''} data-act="nav" data-v="${v}"${S.view === v ? ' aria-current="page"' : ''}><i class="fa-solid ${i}" aria-hidden="true"></i>${l}</button>`).join('')
   function shell(inner) {
-    const cur = (NAV.find(([v]) => v === S.view) || NAV[0])[1]
+    const cur = (NAV.concat(SET).find(([v]) => v === S.view) || NAV[0])[1]
     const mark = esc(String(D.brand || 'V').trim().charAt(0).toUpperCase())
     return `<div class="ad-app"><aside class="ad-side"><a class="ad-brand" href="../"><i>${mark}</i><span>${esc(D.brand)}<small>Admin</small></span></a>
-<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${NAV.map(([v, l, i]) => `<button data-act="nav" data-v="${v}"${S.view === v ? ' aria-current="page"' : ''}><i class="fa-solid ${i}" aria-hidden="true"></i>${l}</button>`).join('')}</nav>
+<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${navBtns(NAV.filter(([v]) => v === 'overview' || can(v)), '')}${S.me ? `<p class="ad-nav-h set">Settings</p>${navBtns(SET.filter(([v]) => v !== 'team' || S.me.role === 'owner'), 'set')}` : ''}</nav>
 <div class="ad-side-foot"><a href="../" target="_blank" rel="noreferrer"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>View site</a><button data-act="logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>Sign out</button></div></aside>
-<div class="ad-wrap"><header class="ad-top"><a class="ad-brand m" href="../"><i>${mark}</i></a><span class="ad-crumb">Dashboard / <b>${cur}</b></span><div class="ad-acts"><a class="ab" href="../" target="_blank" rel="noreferrer" aria-label="View site"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>View site</span></a><button class="ab" data-act="logout" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign out</span></button></div></header>
+<div class="ad-wrap"><header class="ad-top"><a class="ad-brand m" href="../"><i>${mark}</i></a><span class="ad-crumb">Dashboard / <b>${cur}</b></span><div class="ad-acts"><button class="ad-me-t" data-act="nav" data-v="account" aria-label="Your account">${avatar(S.me, 'sm')}</button><a class="ab" href="../" target="_blank" rel="noreferrer" aria-label="View site"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>View site</span></a><button class="ab" data-act="logout" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign out</span></button></div></header>
 <main class="ad-main">${inner}</main></div></div>`
   }
   function overview() {
@@ -115,7 +139,7 @@
     const rows = recent.length
       ? `<ul class="ad-list">${recent.map((p) => `<li class="ad-item"><img class="ad-th" src="${esc(imgSrc(p.cover_url))}" alt=""><div class="ad-meta"><b>${esc(p.title)}</b><span>${esc(p.category || '')}</span>${p.published ? '<em class="badge ok">Live</em>' : '<em class="badge">Draft</em>'}</div><div class="ad-ctl"><button class="ab sm" data-act="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button></div></li>`).join('')}</ul>`
       : `<div class="ad-empty"><p class="ad-mut">No projects yet.</p><button class="ab pri" data-act="new">Add your first project</button></div>`
-    return `<div class="ad-bar"><div><h1 class="ad-h">Overview</h1></div><div class="ad-actions"><button class="ab" data-act="nav" data-v="about"><i class="fa-solid fa-user" aria-hidden="true"></i> Edit about</button><button class="ab pri" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add project</button></div></div>
+    return `<div class="ad-bar"><div><h1 class="ad-h">Overview</h1></div><div class="ad-actions">${can('about') ? '<button class="ab" data-act="nav" data-v="about"><i class="fa-solid fa-user" aria-hidden="true"></i> Edit about</button>' : ''}${can('projects') ? '<button class="ab pri" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add project</button>' : ''}</div></div>
 <div class="ad-stats"><div class="ad-stat r"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><div><b>${S.projects.length}</b><span>Projects</span></div></div><div class="ad-stat g"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><b>${pub}</b><span>Live</span></div></div><div class="ad-stat y"><i class="fa-solid fa-file-pen" aria-hidden="true"></i><div><b>${S.projects.length - pub}</b><span>Drafts</span></div></div></div>
 <div class="ad-bar" style="margin-top:2rem"><h2 class="ad-h2" style="margin:0">Recent projects</h2><button class="ab sm" data-act="nav" data-v="projects">View all</button></div>${rows}
 `
@@ -291,10 +315,97 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
     return `<div class="ad-bar"><h1 class="ad-h">Content</h1></div>` + Object.entries(LISTS).map(([l, cfg], n) => `<details class="ad-det"${n === 0 ? ' open' : ''}><summary>${cfg.title}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div>${cfg.note ? `<p class="ad-mut" style="margin-bottom:1rem">${cfg.note}</p>` : ''}${S.lists[l].map((x, i) => `<div class="ad-rep">${cfg.photo ? `<div class="ad-up"><b>Client picture or logo</b><div class="ad-prev">${prev(x.photo)}</div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> Choose picture<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-up="lphoto" data-l="${l}" data-i="${i}"></label>${x.photo ? `<button class="ab sm" type="button" data-act="l-photo-rm" data-l="${l}" data-i="${i}">Remove picture</button>` : ''}</div><p class="ad-mut" style="margin:-.5rem 0 1.1rem">PNG, JPG, WebP or SVG. Square, about 800 x 800 pixels.</p>` : ''}${cfg.fields.map(([k, lab, t]) => field(lab, t === 'textarea' ? `<textarea rows="3" data-l="${l}" data-i="${i}" data-k="${k}">${esc(x[k])}</textarea>` : t === 'logo' ? logoSel(l, i, x[k] || 'none') : `<input data-l="${l}" data-i="${i}" data-k="${k}" value="${esc(x[k])}">`)).join('')}<div class="ad-repctl"><button class="ab icon sm" type="button" data-act="l-up" data-l="${l}" data-i="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" type="button" data-act="l-down" data-l="${l}" data-i="${i}" aria-label="Move down"${i === S.lists[l].length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab dan icon sm" type="button" data-act="l-del" data-l="${l}" data-i="${i}" aria-label="Remove"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></div>`).join('')}<button class="ab sm" type="button" data-act="l-add" data-l="${l}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${cfg.add}</button></div></details>`).join('') + `<div class="ad-foot"><button class="ab pri" data-act="save-content">Save content</button></div>`
   }
 
+  function account() {
+    const m = S.me || {}, own = m.role === 'owner'
+    const chips = own ? '<span class="rv-chip">Full access</span>' : (m.perms || []).map((p) => `<span class="rv-chip">${esc((PERMS.find((x) => x[0] === p) || [0, p])[1])}</span>`).join('') || '<span class="ad-mut">No sections yet</span>'
+    return `<div class="ad-bar"><div><h1 class="ad-h">Account</h1><p class="ad-mut">Your profile and sign in details.</p></div>${own ? '<button class="ab" data-act="nav" data-v="team"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Manage team</button>' : ''}</div>
+<div class="ac-grid">
+<form id="mf" class="ad-sec" novalidate><h3>Profile</h3><p class="ad-sub">Your name and photo appear in the admin only.</p>
+<div class="ac-photo">${avatar(m, 'big')}<div class="ac-photo-b"><label class="ab"><i class="fa-solid fa-camera" aria-hidden="true"></i> ${m.avatar_url ? 'Change photo' : 'Add photo'}<input type="file" accept="image/png,image/jpeg,image/webp" data-up="avatar" hidden></label>${m.avatar_url ? '<button type="button" class="ab" data-act="avatar-rm">Remove</button>' : ''}</div></div>
+${field('Name', input('name', m.name || '', 'maxlength="80" autocomplete="name" placeholder="Your name"'))}
+${field('Email', `<input value="${esc(S.user.email)}" readonly>`, 'This is your sign in email.')}
+<div class="af"><span>Access</span><div class="rv-chips">${m.legacy ? '<span class="rv-chip">Owner</span>' : `<span class="rv-chip">${own ? 'Owner' : 'Admin'}</span>`}${chips}</div></div>
+${m.legacy ? '<p class="ad-sub">To save your name and photo, run supabase/team.sql once in Supabase.</p>' : ''}
+<div class="ad-foot-i"><button class="ab pri" type="submit"><span>Save profile</span></button></div></form>
+<form id="pw2" class="ad-sec" novalidate><h3>Password</h3><p class="ad-sub">Choose something at least 8 characters long.</p>
+${field('Current password', input('cur', '', 'type="password" autocomplete="current-password" required'))}
+<div class="ad-2">${field('New password', input('nw', '', 'type="password" autocomplete="new-password" required'))}${field('Confirm new password', input('cf', '', 'type="password" autocomplete="new-password" required'))}</div>
+<div class="ad-foot-i"><button class="ab pri" type="submit"><span>Change password</span></button></div></form>
+</div>`
+  }
+  function team() {
+    const head = (x = '') => `<div class="ad-bar"><div><h1 class="ad-h">Team</h1><p class="ad-mut">Choose who can sign in and what each person can see and edit.</p></div>${x}</div>`
+    if (S.me.legacy) return head() + '<div class="ad-empty"><i class="fa-solid fa-database rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">One quick setup step</h2><p class="ad-mut">Open Supabase, go to SQL Editor, paste the contents of <b>supabase/team.sql</b> and click Run. Then reload this page.</p></div>'
+    if (S.teamEdit) return teamForm()
+    if (S.team === null) return head() + '<p class="ad-mut">Loading...</p>'
+    const rows = S.team.map((t) => {
+      const ps = t.role === 'owner' ? '<span class="rv-chip">Full access</span>' : (t.perms || []).map((p) => `<span class="rv-chip">${esc((PERMS.find((x) => x[0] === p) || [0, p])[1])}</span>`).join('') || '<span class="ad-mut">No sections yet</span>'
+      const me = t.email.toLowerCase() === S.user.email.toLowerCase()
+      return `<li class="tm-row">${avatar(t)}<div class="tm-info"><b>${esc(t.name || t.email)}${me ? ' <em class="badge ok">You</em>' : ''}</b><small>${esc(t.email)}</small><div class="rv-chips">${ps}</div></div><div class="tm-act"><span class="badge${t.role === 'owner' ? ' ok' : ''}">${t.role === 'owner' ? 'Owner' : 'Admin'}</span><button class="ab" data-act="tm-edit" data-e="${esc(t.email)}">Edit</button>${me ? '' : `<button class="ab" data-act="tm-del" data-e="${esc(t.email)}" aria-label="Remove ${esc(t.email)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>`}</div></li>`
+    }).join('')
+    return head('<button class="ab pri" data-act="tm-new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add team member</button>') + `<section class="ad-card"><ul class="tm-list">${rows}</ul></section>
+<section class="ad-card tm-help"><h2 class="ad-h2">How a new person gets in</h2><ol><li>Add their email here and choose what they can do.</li><li>They open the admin sign in page and tap <b>New team member? Create account</b>.</li><li>They use the same email, choose a password, and confirm it from the email Supabase sends.</li></ol><p class="ad-mut">Owners can do everything, including managing the team. Admins only get the sections you tick.</p></section>`
+  }
+  function teamForm() {
+    const e = S.teamEdit, own = e.role === 'owner'
+    return `<div class="ad-bar"><h1 class="ad-h">${e.isNew ? 'Add team member' : 'Edit team member'}</h1><button class="ab" data-act="tm-cancel">Back to team</button></div>
+<form id="tf" class="ad-form" novalidate><section class="ad-sec"><h3>Person</h3>
+<div class="ad-2">${field('Name', input('name', e.name, 'maxlength="80"'))}${field('Email', input('email', e.email, `type="email" required autocomplete="off"${e.isNew ? '' : ' readonly'}`), e.isNew ? 'They must use this exact email to create their account.' : '')}</div>
+${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ? '' : ' selected'}>Admin: only the sections ticked below</option><option value="owner"${own ? ' selected' : ''}>Owner: everything, including the team</option></select>`)}</section>
+<section class="ad-sec" id="tm-perms"><h3>What they can see and edit</h3><p class="ad-sub">${own ? 'Owners always have full access.' : 'Ticked sections appear in their menu. Everything else stays hidden and locked.'}</p>
+<div class="tm-perms">${PERMS.map(([k, l, d]) => `<label class="tm-p"><input type="checkbox" name="perm" value="${k}"${own || (e.perms || []).includes(k) ? ' checked' : ''}${own ? ' disabled' : ''}><span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div></section>
+<div class="ad-foot"><span></span><div class="btns"><button class="ab" type="button" data-act="tm-cancel">Cancel</button><button class="ab pri" type="submit"><span>${e.isNew ? 'Add member' : 'Save changes'}</span></button></div></div></form>`
+  }
+  async function loadMe() {
+    const email = (S.user.email || '').toLowerCase()
+    S.noAccess = false; S.me = null; S.team = null; S.teamEdit = null
+    const o = await sb.rpc('is_owner')
+    if (o.error) { S.me = { legacy: true, role: 'owner', perms: PERMS.map((p) => p[0]), email, name: '', avatar_url: '' }; return }
+    const ok = await sb.rpc('is_admin')
+    const r = ok.data ? await sb.from('admins').select('*').ilike('email', email.replace(/[\\%_]/g, '\\$&')).maybeSingle() : { data: null }
+    if (!r.data) { S.noAccess = true; return }
+    S.me = { ...r.data, perms: r.data.perms || [] }
+  }
+  async function loadTeam() {
+    const r = await sb.from('admins').select('*').order('created_at', { ascending: true })
+    if (r.error) { toast(msg(r.error), true); S.team = []; return paint() }
+    S.team = r.data || []; paint()
+  }
+  async function saveProfile(name, url) {
+    const r = await sb.rpc('update_my_profile', { p_name: name, p_avatar: url })
+    if (r.error) throw new Error(/does not exist|schema cache/i.test(r.error.message) ? 'Run supabase/team.sql in Supabase first.' : r.error.message)
+    S.me.name = name; S.me.avatar_url = url
+  }
+  async function savePw(f) {
+    const cur = f.elements.cur.value, nw = f.elements.nw.value, cf = f.elements.cf.value
+    if (!cur) throw new Error('Enter your current password.')
+    if (nw.length < 8) throw new Error('Use at least 8 characters for the new password.')
+    if (nw !== cf) throw new Error('The new passwords do not match.')
+    if (nw === cur) throw new Error('The new password must be different from the current one.')
+    const v = await sb.auth.signInWithPassword({ email: S.user.email, password: cur })
+    if (v.error) throw new Error('Your current password is wrong.')
+    const r = await sb.auth.updateUser({ password: nw })
+    if (r.error) throw r.error
+    f.reset(); toast('Password changed')
+  }
+  async function saveTeam(f) {
+    const e = S.teamEdit, email = f.elements.email.value.trim().toLowerCase(), role = f.elements.role.value
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.')
+    const perms = role === 'owner' ? PERMS.map((p) => p[0]) : [...f.querySelectorAll('input[name=perm]:checked')].map((x) => x.value)
+    const row = { name: f.elements.name.value.trim(), role, perms }
+    const r = e.isNew ? await sb.from('admins').insert({ email, ...row }) : await sb.from('admins').update(row).eq('email', e.email)
+    if (r.error) throw new Error(/duplicate/i.test(r.error.message) ? 'That email is already on the team.' : r.error.message)
+    if (!e.isNew && email === S.user.email.toLowerCase()) { S.me.role = role; S.me.perms = perms; S.me.name = row.name }
+    S.team = null; S.teamEdit = null; paint(); toast(e.isNew ? 'Team member added' : 'Saved')
+  }
   function paint() {
     if (!S.user) { app.innerHTML = login(); return }
-    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : overview()
+    if (S.recover) { app.innerHTML = recovery(); return }
+    if (S.noAccess) { app.innerHTML = noAccess(); return }
+    if (S.me && S.view !== 'overview' && S.view !== 'account' && !(S.view === 'team' ? S.me.role === 'owner' : can(S.view))) S.view = 'overview'
+    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : S.view === 'account' ? account() : S.view === 'team' ? team() : overview()
     app.innerHTML = shell(view)
+    if (S.view === 'team' && S.team === null && !S.me.legacy && !S.loading) loadTeam()
     if (S.view === 'revenue' && S.fin === null && !S.finBusy && !S.loading) loadFin()
     if (S.view === 'projects' && S.edit) { setCover(); setGallery(); setMock(); setWire(); setVideo() }
     if (S.view === 'about' && S.imgs) Object.keys(S.imgs).forEach(setSiteImg)
@@ -316,6 +427,16 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
     pw: (b) => { const i = b.parentElement.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); b.innerHTML = `<i class="fa-regular ${show ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i>` },
     new: () => { S.view = 'projects'; S.edit = { slug: '', title: '', category: '', summary: '', description: '', client: '', role: '', year: '', tools: [], link: '', cover_url: '', gallery: [], video_url: '', mockups: [], wireframes: [], problem: '', approach: '', results: '', process: '', quote: '', quote_name: '', quote_role: '', published: true, fresh: true }; paint(); scrollTo(0, 0) },
     edit: (b) => { const p = S.projects.find((x) => x.id === b.dataset.id); if (p) { S.view = 'projects'; S.edit = { ...p, tools: [...(p.tools || [])], gallery: [...(p.gallery || [])], mockups: [...(p.mockups || [])], wireframes: [...(p.wireframes || [])], video_url: p.video_url || '', problem: p.problem || '', approach: p.approach || '', results: p.results || '', process: p.process || '', quote: p.quote || '', quote_name: p.quote_name || '', quote_role: p.quote_role || '' }; paint(); scrollTo(0, 0) } },
+    lmode: (b) => { S.lmode = b.dataset.m; paint() },
+    'avatar-rm': (b) => withBusy(b, async () => { await saveProfile($('#mf')?.elements.name.value.trim() || S.me.name || '', ''); paint(); toast('Photo removed') }),
+    'tm-new': () => { S.teamEdit = { isNew: true, name: '', email: '', role: 'admin', perms: [] }; paint(); scrollTo(0, 0) },
+    'tm-edit': (b) => { const t = (S.team || []).find((x) => x.email === b.dataset.e); if (t) { S.teamEdit = { ...t, perms: [...(t.perms || [])] }; paint(); scrollTo(0, 0) } },
+    'tm-cancel': () => { S.teamEdit = null; paint() },
+    'tm-del': (b) => {
+      const t = (S.team || []).find((x) => x.email === b.dataset.e)
+      if (!t || !confirm(`Remove ${t.name || t.email} from the team? They will lose access straight away.`)) return
+      return withBusy(b, async () => { const r = await sb.from('admins').delete().eq('email', t.email); if (r.error) throw r.error; S.team = null; paint(); toast('Removed') })
+    },
     'fin-new': () => { S.view = 'revenue'; S.finEdit = { title: '', client: '', amount: '', currency: S.rev.c || 'NGN', date: today(), status: 'paid', tools: [], notes: '', project_id: '' }; paint(); scrollTo(0, 0) },
     'fin-edit': (b) => { const x = (S.fin || []).find((y) => y.id === b.dataset.id); if (x) { S.finEdit = { ...x, tools: [...x.tools] }; paint(); scrollTo(0, 0) } },
     'fin-cancel': () => { S.finEdit = null; paint() },
@@ -392,8 +513,9 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
   async function onFile(inp) {
     const t = inp.dataset.up, files = [...inp.files]
     if (!files.length) return
-    const box = inp.closest('.ad-up'); box.classList.add('busy')
+    const box = inp.closest('.ad-up') || inp.closest('.ac-photo'); box.classList.add('busy')
     try {
+      if (t === 'avatar') { const url = await upload(files[0], 'avatars', 480); await saveProfile($('#mf')?.elements.name.value.trim() || S.me.name || '', url); paint(); toast('Photo saved'); return }
       if (t === 'lphoto') { const row = S.lists[inp.dataset.l][+inp.dataset.i]; row.photo = await upload(files[0], 'clients'); box.querySelector('.ad-prev').innerHTML = prev(row.photo) }
       else if (t === 'cover') { S.edit.cover_url = await upload(files[0], 'projects'); setCover() }
       else if (t === 'video') { const f = files[0]; if (!/^video\/(mp4|webm)$/.test(f.type)) throw new Error('Choose an MP4 or WebM video.'); if (f.size > 40 * 1024 * 1024) throw new Error('That video is over 40 MB. Compress it first.'); S.edit.video_url = await upload(f, 'video'); setVideo() }
@@ -409,6 +531,7 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
   app.addEventListener('change', (e) => {
     const t = e.target
     if (t.matches('input[type=file]')) return onFile(t)
+    if (t.dataset.tm === 'role') { const own = t.value === 'owner'; app.querySelectorAll('#tm-perms input[name=perm]').forEach((c) => { c.disabled = own; if (own) c.checked = true }); return }
     if (t.dataset.rev) { const k = t.dataset.rev; S.rev[k] = k === 'y' ? +t.value : k === 'm' ? (t.value === 'all' ? 'all' : +t.value) : t.value; paint() }
     if (t.name === 'project_id' && t.form?.id === 'ff') {
       const p = S.projects.find((x) => x.id === t.value); if (!p) return
@@ -430,14 +553,40 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
     if (f.id === 'lf') return doLogin(f)
     if (f.id === 'pf') return withBusy(f.querySelector('[type=submit]'), () => saveProject(f))
     if (f.id === 'af') return withBusy(f.querySelector('[type=submit]'), () => saveAbout(f))
+    if (f.id === 'mf') return withBusy(f.querySelector('[type=submit]'), async () => { await saveProfile(f.elements.name.value.trim(), S.me.avatar_url || ''); paint(); toast('Profile saved') })
+    if (f.id === 'pw2') return withBusy(f.querySelector('[type=submit]'), () => savePw(f))
+    if (f.id === 'tf') return withBusy(f.querySelector('[type=submit]'), () => saveTeam(f))
+    if (f.id === 'rf') return withBusy(f.querySelector('[type=submit]'), async () => {
+      const nw = f.elements.nw.value
+      if (nw.length < 8) throw new Error('Use at least 8 characters.')
+      if (nw !== f.elements.cf.value) throw new Error('The passwords do not match.')
+      const r = await sb.auth.updateUser({ password: nw }); if (r.error) throw r.error
+      S.recover = false; history.replaceState(null, '', location.pathname); toast('Password saved'); boot()
+    })
     if (f.id === 'ff') return withBusy(f.querySelector('[type=submit]'), () => saveFin(f))
   })
   async function doLogin(f) {
-    const b = f.querySelector('[type=submit]'), er = $('#lerr'), lab = b.querySelector('span')
-    if (!f.elements.email.value.trim() || !f.elements.password.value) { er.textContent = 'Enter your email and password.'; return }
-    b.disabled = true; lab.textContent = 'Signing in...'; er.textContent = ''
-    const r = await sb.auth.signInWithPassword({ email: f.elements.email.value.trim(), password: f.elements.password.value })
-    if (r.error) { er.textContent = /invalid/i.test(r.error.message) ? 'Wrong email or password.' : r.error.message; b.disabled = false; lab.textContent = 'Sign in' }
+    const b = f.querySelector('[type=submit]'), er = $('#lerr'), lab = b.querySelector('span'), m = S.lmode, was = lab.textContent
+    const email = f.elements.email.value.trim(), pw = f.elements.password ? f.elements.password.value : ''
+    er.className = 'ad-err'
+    const fail = (t) => { er.textContent = t; b.disabled = false; lab.textContent = was }
+    if (!email || (m !== 'reset' && !pw)) { er.textContent = m === 'reset' ? 'Enter your email.' : 'Enter your email and password.'; return }
+    if (m === 'up' && (pw.length < 8 || pw !== f.elements.confirm.value)) { er.textContent = pw.length < 8 ? 'Use at least 8 characters.' : 'The passwords do not match.'; return }
+    b.disabled = true; lab.textContent = 'Please wait...'; er.textContent = ''
+    const back = location.origin + location.pathname
+    if (m === 'reset') {
+      const r = await sb.auth.resetPasswordForEmail(email, { redirectTo: back })
+      if (r.error) return fail(r.error.message)
+      er.className = 'ad-err ok'; er.textContent = 'If that email has an account, a reset link is on its way.'; b.disabled = false; lab.textContent = was; return
+    }
+    if (m === 'up') {
+      const r = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: back } })
+      if (r.error) return fail(r.error.message)
+      if (r.data?.session) return
+      S.lmode = 'in'; paint(); const e2 = $('#lerr'); e2.className = 'ad-err ok'; e2.textContent = 'Account created. Open the email we sent, confirm it, then sign in.'; return
+    }
+    const r = await sb.auth.signInWithPassword({ email, password: pw })
+    if (r.error) fail(/invalid/i.test(r.error.message) ? 'Wrong email or password.' : r.error.message)
   }
   async function saveProject(f) {
     const v = (n) => f.elements[n].value.trim(), e = S.edit
@@ -460,7 +609,7 @@ ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blan
     await saveSite(patch); toast('Saved. The website now shows your changes.')
   }
 
-  const onUser = (u) => { if ((u?.id || null) === (S.user?.id || null)) return; S.user = u; S.view = 'overview'; S.edit = null; if (u) setTimeout(boot, 0); else paint() }
-  sb.auth.onAuthStateChange((_e, session) => onUser(session?.user || null))
+  const onUser = (u) => { if ((u?.id || null) === (S.user?.id || null)) { if (S.recover) paint(); return } S.user = u; S.view = 'overview'; S.edit = null; if (!u) { S.recover = false; S.lmode = 'in' }; if (u) setTimeout(boot, 0); else paint() }
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'PASSWORD_RECOVERY') S.recover = true; onUser(session?.user || null) })
   sb.auth.getSession().then(({ data }) => { onUser(data.session?.user || null); if (!data.session) paint() })
 })()

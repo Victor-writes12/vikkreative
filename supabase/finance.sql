@@ -16,8 +16,6 @@ create index if not exists finance_date_idx on public.finance (date);
 
 alter table public.finance enable row level security;
 
-drop policy if exists "finance admin all" on public.finance;
-create policy "finance admin all" on public.finance for all to authenticated
-  using (public.is_admin()) with check (public.is_admin());
+do $$ begin if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'finance' and policyname = 'finance admin all') then create policy "finance admin all" on public.finance for all to authenticated using (public.is_admin()) with check (public.is_admin()); end if; end $$;
 
 select 'finance table ready' as result;
