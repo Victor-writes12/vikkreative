@@ -79,25 +79,27 @@
     }, 2400)
   }
 
-  const zcard = (p) => `<a class="zc" data-rv href="project?p=${encodeURIComponent(p.slug)}"><div class="zc-in"><div class="pills">${pills(p.category)}</div><h3>${esc(p.title)}</h3>${p.summary ? `<p class="zc-sum">${esc(p.summary)}</p>` : ''}${p.src ? `<div class="zc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy" style="view-transition-name:${vt(p.slug)}"></div>` : ''}</div></a>`
+  const zcard = (p, rv = true, n = 0) => `<a class="zc"${rv ? ' data-rv' : ` style="--i:${Math.min(n, 8)}"`} href="project?p=${encodeURIComponent(p.slug)}"><div class="zc-in"><div class="pills">${pills(p.category)}</div><h3>${esc(p.title)}</h3>${p.summary ? `<p class="zc-sum">${esc(p.summary)}</p>` : ''}${p.src ? `<div class="zc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy" style="view-transition-name:${vt(p.slug)}"></div>` : ''}</div></a>`
 
-  function browse(projects) {
-    const sec = $('#browse'), sel = $('#browse-cat'), out = $('#browse-list')
-    if (!sec || !sel || !out) return
-    const cats = []
-    projects.forEach((p) => list(p.category).forEach((c) => { if (!cats.includes(c)) cats.push(c) }))
-    sec.hidden = !cats.length
-    if (!cats.length) return
+  function workFilter(projects) {
+    const sel = $('#browse-cat'), out = $('#work-list')
+    if (!sel || !out) return
+    const ordered = []
+    projects.forEach((p) => { const c = list(p.category)[0] || 'More work'; let g = ordered.find((x) => x.c === c); if (!g) ordered.push((g = { c, items: [] })); g.items.push(p) })
+    const all = ordered.flatMap((g) => g.items), cats = []
+    all.forEach((p) => list(p.category).forEach((c) => { if (!cats.includes(c)) cats.push(c) }))
+    $('.bsel').hidden = cats.length < 2
     const keep = cats.includes(sel.value) ? sel.value : 'All'
-    sel.innerHTML = ['All'].concat(cats).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')
+    sel.innerHTML = ['All'].concat(cats).map((c) => `<option value="${esc(c)}">${c === 'All' ? 'All projects' : esc(c)}</option>`).join('')
     sel.value = keep
-    const show = () => {
-      const items = sel.value === 'All' ? projects : projects.filter((p) => list(p.category).includes(sel.value))
-      out.innerHTML = items.map((p) => `<a class="bc" href="project?p=${encodeURIComponent(p.slug)}">${p.src ? `<span class="bc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy"></span>` : ''}<span class="bc-t"><b>${esc(p.title)}</b><small>${esc(sel.value === 'All' ? list(p.category)[0] || '' : sel.value)}</small></span></a>`).join('')
+    const draw = (swap) => {
+      const items = sel.value === 'All' ? all : all.filter((p) => list(p.category).includes(sel.value))
+      out.innerHTML = `<div class="zgrid${swap ? ' swap' : ''}">${items.map((p, n) => zcard(p, !swap, n)).join('')}</div>`
       fixLinks()
+      if (swap && window.ScrollTrigger) { const r = () => ScrollTrigger.refresh(); requestAnimationFrame(r); $$('#work-list img').forEach((im) => { if (!im.complete) im.addEventListener('load', r, { once: true }) }) }
     }
-    sel.onchange = show
-    show()
+    sel.onchange = () => draw(true)
+    draw(false)
   }
 
   function strips(projects) {
@@ -138,10 +140,7 @@
     startLoc(list(d.location))
     set('#roles', list(d.roles).map((r) => `<span>${esc(r)}</span>`).join(''))
     strips(d.projects)
-    const groups = []
-    d.projects.forEach((p) => { const c = list(p.category)[0] || 'More work'; let g = groups.find((x) => x.c === c); if (!g) groups.push((g = { c, items: [] })); g.items.push(p) })
-    set('#work-list', `<div class="zgrid">${groups.flatMap((g) => g.items).map(zcard).join('')}</div>`)
-    browse(d.projects)
+    workFilter(d.projects)
     set('#cards', d.services.map((s) => `<article class="glass tilt"><div class="tilt-in"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div></article>`).join(''))
     set('#foot-services', d.services.map((s) => `<li><a href="./#services">${esc(s.title)}</a></li>`).join(''))
     renderTools(d.tools)
@@ -261,7 +260,8 @@
       .from('.avatar', { scale: 0.4, opacity: 0, rotate: -10, duration: 1, ease: 'back.out(1.6)' }, 0.5)
       .from('.who h1 .ch, .who h1 .dot', { yPercent: 115, rotate: 5, duration: 1, stagger: 0.03 }, 0.6)
       .from('.loc', { opacity: 0, y: 8, duration: 0.6 }, 1.1)
-      .from('.roles span, .tagline, .contacts a, .callbtn', { y: 22, opacity: 0, duration: 0.8, stagger: 0.07 }, 0.95)
+      .from('.roles span, .tagline, .contacts a:not(.callbtn)', { y: 22, opacity: 0, duration: 0.8, stagger: 0.07 }, 0.95)
+      .from('.callbtn', { x: -120, opacity: 0, duration: 1.2, ease: 'back.out(1.6)' }, 1.45)
       .from('.strip', { opacity: 0, y: 40, duration: 1, stagger: 0.15 }, 1.2)
       .from('.dock', { y: 110, opacity: 0, duration: 1, ease: 'back.out(1.4)' }, 1.3)
   }
