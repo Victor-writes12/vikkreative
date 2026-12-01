@@ -261,7 +261,7 @@
       .from('.who h1 .ch, .who h1 .dot', { yPercent: 115, rotate: 5, duration: 1, stagger: 0.03 }, 0.6)
       .from('.loc', { opacity: 0, y: 8, duration: 0.6 }, 1.1)
       .from('.roles span, .tagline, .contacts a:not(.callbtn)', { y: 22, opacity: 0, duration: 0.8, stagger: 0.07 }, 0.95)
-      .from('.callbtn', { x: -120, opacity: 0, duration: 1.2, ease: 'back.out(1.6)' }, 1.45)
+      .from('.callbtn', { x: -140, scale: 0.8, opacity: 0, filter: 'blur(10px)', duration: 1.3, ease: 'back.out(1.7)', clearProps: 'filter' }, 1.45)
       .from('.strip', { opacity: 0, y: 40, duration: 1, stagger: 0.15 }, 1.2)
       .from('.dock', { y: 110, opacity: 0, duration: 1, ease: 'back.out(1.4)' }, 1.3)
   }

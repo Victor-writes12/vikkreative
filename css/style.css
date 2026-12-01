@@ -50,8 +50,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
 .contacts{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.8rem 1.4rem;color:var(--mut);font-size:.98rem}
 .contacts a{display:inline-flex;align-items:center;gap:.55rem;transition:color .3s}.contacts a:hover{color:var(--fg)}
 .contacts i{color:#c6c8ce}
-.callbtn{display:inline-flex;align-items:center;gap:.6rem;padding:.7rem 1.4rem;color:var(--fg);font-size:.95rem;font-weight:500;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:linear-gradient(180deg,#232326,#141416);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 30px -18px #000;font-weight:500;transition:transform .4s var(--ease),border-color .3s}
-.callbtn:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.28)}
+.callbtn{display:inline-flex;align-items:center;gap:.6rem;padding:.72rem 1.5rem;color:var(--fg);font-size:.95rem;font-weight:600;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.04),0 14px 34px -14px rgba(0,0,0,.7);transition:transform .4s var(--ease),border-color .3s,background .3s}
+.callbtn:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.12)}
 .contacts .callbtn{color:var(--fg)}
 @media(max-width:700px){.hero-card{aspect-ratio:1/1.02;border-radius:26px}.who{margin-top:-4.6rem}}
 @media(min-width:900px){
@@ -60,7 +60,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible{
   .who-info{grid-column:2;width:100%;justify-items:start;margin-top:.6rem}
   .roles,.contacts{justify-content:space-between;width:100%}
   .roles span+span::before{display:none}
-  .tagline{width:0;min-width:100%;max-width:none}
+  .tagline{width:0;min-width:100%;max-width:none;font-size:1.02rem;line-height:1.45}
+  .hero-card{aspect-ratio:auto;height:clamp(300px,calc(100svh - 350px),520px)}
+  .who h1{font-size:clamp(2.6rem,5.2vw,4.4rem)}
+  .who-info{gap:.7rem;margin-top:.4rem}
 }
 
 .strips{display:grid;gap:.9rem;padding:.5rem 0 2rem;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
