@@ -22,12 +22,14 @@
   }
   const sb = window.supabase.createClient(C.supabaseUrl, C.supabaseAnonKey)
 
-  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false, me: null, noAccess: false, team: null, teamEdit: null, recover: false, lmode: 'in', inv: null, fin: null, finErr: '', finEdit: null, finBusy: false, rev: { y: new Date().getFullYear(), m: 'all', c: '', set: false } }
+  const S = { user: null, view: 'overview', projects: [], site: {}, edit: null, lists: null, imgs: null, loading: false, me: null, noAccess: false, team: null, teamEdit: null, recover: false, lmode: 'in', inv: null, cats: [], catsErr: '', fin: null, finErr: '', finEdit: null, finBusy: false, rev: { y: new Date().getFullYear(), m: 'all', c: '', set: false } }
   const PERMS = [['projects', 'Projects', 'Add, edit and remove projects'], ['revenue', 'Revenue', 'See and edit revenue and invoices'], ['about', 'About', 'Edit the about page and contact details'], ['content', 'Content', 'Edit tools, services and testimonials']]
   const SET = [['team', 'Team', 'fa-user-group'], ['account', 'Account', 'fa-circle-user']]
   const can = (p) => !!S.me && (S.me.role === 'owner' || S.me.perms.includes(p))
   const avatar = (m, cls = '') => (m && m.avatar_url ? `<img class="av ${cls}" src="${esc(m.avatar_url)}" alt="">` : `<span class="av ${cls}">${esc(String((m && (m.name || m.email)) || '?').trim().charAt(0).toUpperCase())}</span>`)
-  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['revenue', 'Revenue', 'fa-chart-line'], ['invoice', 'Invoices', 'fa-file-invoice'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
+  const PERM_OF = { invoice: 'revenue', categories: 'projects' }
+  const permOf = (v) => PERM_OF[v] || v
+  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['categories', 'Categories', 'fa-tags'], ['revenue', 'Revenue', 'fa-chart-line'], ['invoice', 'Invoices', 'fa-file-invoice'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
   const LISTS = {
     tools: { title: 'Tools and skills (the moving strip)', add: 'Add tool', blank: () => ({ name: '', logo: 'none' }), fields: [['name', 'Name', 'input'], ['logo', 'Logo', 'logo']], label: (x) => x.name },
     services: { title: 'Services', add: 'Add service', blank: () => ({ title: '', text: '' }), fields: [['title', 'Title', 'input'], ['text', 'Description', 'textarea']], label: (x) => x.title },
@@ -41,12 +43,20 @@
     if (r.error) throw r.error
     S.projects = r.data || []
   }
+  async function loadCats() {
+    const r = await sb.from('categories').select('*').order('sort_order', { ascending: true })
+    if (r.error) { S.cats = []; S.catsErr = /does not exist|schema cache|relation/i.test(r.error.message) ? 'missing' : msg(r.error) } else { S.cats = r.data || []; S.catsErr = '' }
+  }
+  const tops = () => S.cats.filter((c) => !c.parent_id)
+  const subsOf = (id) => S.cats.filter((c) => c.parent_id === id)
+  const catLine = (p) => [p.category, p.subcategory].filter(Boolean).join(' / ')
   async function boot() {
     S.loading = true; S.fin = null; S.finBusy = false; paint()
     try {
       await loadMe()
       if (S.noAccess) { S.loading = false; paint(); return }
       await loadProjects()
+      await loadCats()
       const s = await sb.from('site_settings').select('data').eq('id', 1).maybeSingle()
       if (s.error) throw s.error
       S.site = s.data?.data || {}
@@ -60,7 +70,7 @@
     S.site = data
   }
   async function toWebp(file, maxW = 1800) {
-    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw new Error('Use a PNG, JPG or WebP image.')
+    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) throw new Error('Use a PNG, JPG, WebP or GIF image.')
     if (file.size > 15 * 1024 * 1024) throw new Error('That image is over 15 MB. Choose a smaller one.')
     try {
       const bmp = await createImageBitmap(file), k = Math.min(1, maxW / bmp.width)
@@ -71,9 +81,10 @@
     } catch { return file }
   }
   async function upload(file, folder, maxW) {
-    const isVideo = /^video\//.test(file.type), isSvg = file.type === 'image/svg+xml'
+    const isVideo = /^video\//.test(file.type), isSvg = file.type === 'image/svg+xml', isGif = file.type === 'image/gif'
+    if (isGif && file.size > 10 * 1024 * 1024) throw new Error('That GIF is over 10 MB. Use a shorter or smaller one, or upload it as an MP4 video.')
     if (isSvg && file.size > 2 * 1024 * 1024) throw new Error('That SVG is over 2 MB. Export a simpler one.')
-    const blob = isVideo || isSvg ? file : await toWebp(file, maxW), ext = isSvg ? 'svg' : isVideo ? (file.type === 'video/webm' ? 'webm' : 'mp4') : blob.type === 'image/webp' ? 'webp' : (file.name.split('.').pop() || 'jpg').toLowerCase()
+    const blob = isVideo || isSvg || isGif ? file : await toWebp(file, maxW), ext = isSvg ? 'svg' : isGif ? 'gif' : isVideo ? (file.type === 'video/webm' ? 'webm' : 'mp4') : blob.type === 'image/webp' ? 'webp' : (file.name.split('.').pop() || 'jpg').toLowerCase()
     const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
     const r = await sb.storage.from('portfolio').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
     if (r.error) throw r.error
@@ -84,7 +95,7 @@
   const input = (name, val = '', extra = '') => `<input name="${name}" value="${esc(val)}" ${extra}>`
   const area = (name, val = '', rows = 4, extra = '') => `<textarea name="${name}" rows="${rows}" ${extra}>${esc(val)}</textarea>`
   const prev = (u) => (u ? `<div class="pv"><img src="${esc(imgSrc(u))}" alt=""></div>` : '<span class="ad-none">No image yet</span>')
-  const uploader = (label, id, target, multiple) => `<div class="ad-up"><b>${label}</b><div class="ad-prev" id="${id}"></div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> ${multiple ? 'Add images' : 'Choose image'}<input type="file" accept="image/png,image/jpeg,image/webp" data-up="${target}" ${multiple ? 'multiple' : ''}></label></div>`
+  const uploader = (label, id, target, multiple) => `<div class="ad-up"><b>${label}</b><div class="ad-prev" id="${id}"></div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> ${multiple ? 'Add images' : 'Choose image'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-up="${target}" ${multiple ? 'multiple' : ''}></label></div>`
 
   const vprev = (u) => (u ? `<div class="pv wide"><video src="${esc(imgSrc(u))}" muted controls playsinline preload="metadata"></video><button type="button" data-act="rm-vid" aria-label="Remove video"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '<span class="ad-none">No video yet</span>')
   const vuploader = (label, id, target) => `<div class="ad-up"><b>${label}</b><div class="ad-prev" id="${id}"></div><label class="ad-file"><i class="fa-solid fa-film" aria-hidden="true"></i> Choose video<input type="file" accept="video/mp4,video/webm" data-up="${target}"></label></div>`
@@ -129,7 +140,7 @@ ${loginBody()}
     const cur = (NAV.concat(SET).find(([v]) => v === S.view) || NAV[0])[1]
     const mark = esc(String(D.brand || 'V').trim().charAt(0).toUpperCase())
     return `<div class="ad-app"><aside class="ad-side"><a class="ad-brand" href="../"><i>${mark}</i><span>${esc(D.brand)}<small>Admin</small></span></a>
-<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${navBtns(NAV.filter(([v]) => v === 'overview' || can(v === 'invoice' ? 'revenue' : v)), '')}${S.me ? `<p class="ad-nav-h set">Settings</p>${navBtns(SET.filter(([v]) => v !== 'team' || S.me.role === 'owner'), 'set')}` : ''}</nav>
+<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${navBtns(NAV.filter(([v]) => v === 'overview' || can(permOf(v))), '')}${S.me ? `<p class="ad-nav-h set">Settings</p>${navBtns(SET.filter(([v]) => v !== 'team' || S.me.role === 'owner'), 'set')}` : ''}</nav>
 <div class="ad-side-foot"><a href="../" target="_blank" rel="noreferrer"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>View site</a><button data-act="logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>Sign out</button></div></aside>
 <div class="ad-wrap"><header class="ad-top"><a class="ad-brand m" href="../"><i>${mark}</i></a><span class="ad-crumb">Dashboard / <b>${cur}</b></span><div class="ad-acts"><button class="ad-me-t" data-act="nav" data-v="account" aria-label="Your account">${avatar(S.me, 'sm')}</button><a class="ab" href="../" target="_blank" rel="noreferrer" aria-label="View site"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>View site</span></a><button class="ab" data-act="logout" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign out</span></button></div></header>
 <main class="ad-main">${inner}</main></div></div>`
@@ -137,7 +148,7 @@ ${loginBody()}
   function overview() {
     const pub = S.projects.filter((p) => p.published).length, recent = S.projects.slice(0, 5)
     const rows = recent.length
-      ? `<ul class="ad-list">${recent.map((p) => `<li class="ad-item"><img class="ad-th" src="${esc(imgSrc(p.cover_url))}" alt=""><div class="ad-meta"><b>${esc(p.title)}</b><span>${esc(p.category || '')}</span>${p.published ? '<em class="badge ok">Live</em>' : '<em class="badge">Draft</em>'}</div><div class="ad-ctl"><button class="ab sm" data-act="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button></div></li>`).join('')}</ul>`
+      ? `<ul class="ad-list">${recent.map((p) => `<li class="ad-item"><img class="ad-th" src="${esc(imgSrc(p.cover_url))}" alt=""><div class="ad-meta"><b>${esc(p.title)}</b><span>${esc(catLine(p))}</span>${p.published ? '<em class="badge ok">Live</em>' : '<em class="badge">Draft</em>'}</div><div class="ad-ctl"><button class="ab sm" data-act="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button></div></li>`).join('')}</ul>`
       : `<div class="ad-empty"><p class="ad-mut">No projects yet.</p><button class="ab pri" data-act="new">Add your first project</button></div>`
     return `<div class="ad-bar"><div><h1 class="ad-h">Overview</h1></div><div class="ad-actions">${can('about') ? '<button class="ab" data-act="nav" data-v="about"><i class="fa-solid fa-user" aria-hidden="true"></i> Edit about</button>' : ''}${can('projects') ? '<button class="ab pri" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add project</button>' : ''}</div></div>
 <div class="ad-stats"><div class="ad-stat r"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><div><b>${S.projects.length}</b><span>Projects</span></div></div><div class="ad-stat g"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><b>${pub}</b><span>Live</span></div></div><div class="ad-stat y"><i class="fa-solid fa-file-pen" aria-hidden="true"></i><div><b>${S.projects.length - pub}</b><span>Drafts</span></div></div></div>
@@ -147,17 +158,47 @@ ${loginBody()}
   function projects() {
     if (S.edit) return projectForm()
     const list = S.projects.length
-      ? `<ul class="ad-list">${S.projects.map((p, i) => `<li class="ad-item"><img class="ad-th" src="${esc(imgSrc(p.cover_url))}" alt=""><div class="ad-meta"><b>${esc(p.title)}</b><span>${esc(p.category || '')}</span>${p.published ? '<em class="badge ok">Live</em>' : '<em class="badge">Draft</em>'}</div><div class="ad-ctl"><button class="ab icon sm" data-act="up" data-i="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" data-act="down" data-i="${i}" aria-label="Move down"${i === S.projects.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab sm" data-act="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button><button class="ab dan icon sm" data-act="del" data-id="${esc(p.id)}" aria-label="Delete ${esc(p.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></li>`).join('')}</ul>`
+      ? `<ul class="ad-list">${S.projects.map((p, i) => `<li class="ad-item"><img class="ad-th" src="${esc(imgSrc(p.cover_url))}" alt=""><div class="ad-meta"><b>${esc(p.title)}</b><span>${esc(catLine(p))}</span>${p.published ? '<em class="badge ok">Live</em>' : '<em class="badge">Draft</em>'}</div><div class="ad-ctl"><button class="ab icon sm${p.featured ? ' on' : ''}" data-act="feat" data-id="${esc(p.id)}" aria-pressed="${!!p.featured}" aria-label="${p.featured ? 'Remove from the home page' : 'Feature on the home page'}" title="${p.featured ? 'Featured on the home page' : 'Feature on the home page'}"><i class="fa-${p.featured ? 'solid' : 'regular'} fa-star" aria-hidden="true"></i></button><button class="ab icon sm" data-act="up" data-i="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" data-act="down" data-i="${i}" aria-label="Move down"${i === S.projects.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab sm" data-act="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button><button class="ab dan icon sm" data-act="del" data-id="${esc(p.id)}" aria-label="Delete ${esc(p.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></li>`).join('')}</ul>`
       : `<div class="ad-empty"><p class="ad-mut">No projects in the database yet. The website is currently showing the ${D.projects.length} starter projects from js/content.js.</p><button class="ab pri" data-act="import">Import the ${D.projects.length} current projects</button><button class="ab" data-act="new">Add a new project instead</button></div>`
     return `<div class="ad-bar"><h1 class="ad-h">Projects</h1><button class="ab pri" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add project</button></div>${list}`
   }
+  const subOpts = (cat, cur) => {
+    const c = tops().find((x) => x.name === cat), names = c ? subsOf(c.id).map((x) => x.name) : []
+    return ['', ...names, ...(cur && !names.includes(cur) ? [cur] : [])].map((n) => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${n ? esc(n) : 'No sub category'}</option>`).join('')
+  }
+  function catFields(e, legacy) {
+    if (S.catsErr || !tops().length) return `<div class="ad-2">${field('Category', input('category', e.category, 'list="cats" maxlength="60"') + `<datalist id="cats">${legacy.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`, 'Create categories in the Categories page to pick them from a list here.')}${field('Sub category (optional)', input('subcategory', e.subcategory || '', 'maxlength="60"'))}</div>`
+    const names = tops().map((c) => c.name), cur = e.category || '', opts = ['', ...names, ...(cur && !names.includes(cur) ? [cur] : [])]
+    return `<div class="ad-2">${field('Category', `<select name="category" data-catsel>${opts.map((n) => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${n ? esc(n) : 'No category'}</option>`).join('')}</select>`, 'Add or rename categories in the Categories page.')}${field('Sub category', `<select name="subcategory">${subOpts(cur, e.subcategory || '')}</select>`)}</div>`
+  }
+  const BLOCK_TYPES = [['text', 'Text'], ['list', 'Bullet list'], ['image', 'Single image'], ['images', 'Image gallery'], ['video', 'Video']]
+  const BLOCK_PRESETS = [['Research scenario', 'text', 'Research scenario'], ['Empathy mapping', 'image', 'Empathy mapping'], ['User personas', 'text', 'User personas'], ['User flow', 'image', 'User flow'], ['Competitor analysis', 'list', 'Competitor analysis'], ['Key learnings', 'list', 'Key learnings'], ['Text section', 'text', ''], ['Bullet list', 'list', ''], ['Single image', 'image', ''], ['Image gallery', 'images', ''], ['Video', 'video', '']]
+  function blockHtml(b, i, n) {
+    const t = b.type || 'text', lab = { text: ['Text', 'Leave a blank line between paragraphs.'], list: ['Items', 'One item per line.'], image: ['Caption (optional)', ''], images: ['Intro text (optional)', ''], video: ['Caption (optional)', ''] }[t]
+    const ims = (b.images || []).filter(Boolean)
+    const media = t === 'image' || t === 'images'
+      ? `<div class="ad-up"><b>${t === 'image' ? 'Image' : 'Images'}</b><div class="ad-prev">${ims.length ? ims.map((u, k) => `<div class="pv"><img src="${esc(imgSrc(u))}" alt=""><button type="button" data-act="blk-img-rm" data-bi="${i}" data-i="${k}" aria-label="Remove image"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`).join('') : '<span class="ad-none">No image yet</span>'}</div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> ${t === 'image' ? 'Choose image' : 'Add images'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-up="bimg" data-bi="${i}"${t === 'images' ? ' multiple' : ''}></label></div>`
+      : t === 'video' ? `<div class="ad-up"><b>Video</b><div class="ad-prev">${b.video ? `<div class="pv wide"><video src="${esc(imgSrc(b.video))}" muted controls playsinline preload="metadata"></video><button type="button" data-act="blk-vid-rm" data-bi="${i}" aria-label="Remove video"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '<span class="ad-none">No video yet</span>'}</div><label class="ad-file"><i class="fa-solid fa-film" aria-hidden="true"></i> Choose video<input type="file" accept="video/mp4,video/webm" data-up="bvid" data-bi="${i}"></label></div>` : ''
+    return `<div class="ad-rep blk-ed"><div class="blk-top"><select data-bt="${i}" aria-label="Section type">${BLOCK_TYPES.map(([k, l]) => `<option value="${k}"${k === t ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="blk-btns"><button type="button" class="ab icon sm" data-act="blk-up" data-bi="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="ab icon sm" data-act="blk-down" data-bi="${i}" aria-label="Move down"${i === n - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button type="button" class="ab icon sm dan" data-act="blk-del" data-bi="${i}" aria-label="Delete section"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></span></div>
+${field('Heading', `<input data-b="${i}" data-k="title" value="${esc(b.title || '')}" maxlength="80">`)}
+${field(lab[0], `<textarea data-b="${i}" data-k="text" rows="${t === 'text' || t === 'list' ? 5 : 2}">${esc(b.text || '')}</textarea>`, lab[1])}${media}</div>`
+  }
+  function syncEdit() {
+    const f = $('#pf'); if (!f || !S.edit) return
+    const e = S.edit, el = f.elements
+    ;['title', 'slug', 'category', 'subcategory', 'summary', 'description', 'client', 'role', 'year', 'link', 'problem', 'approach', 'process', 'results', 'quote', 'quote_name', 'quote_role', 'seo_title', 'seo_description'].forEach((k) => { if (el[k]) e[k] = el[k].value })
+    if (el.tools) e.tools = el.tools.value.split(',').map((x) => x.trim()).filter(Boolean)
+    ;['published', 'featured', 'thumb_video'].forEach((k) => { if (el[k]) e[k] = el[k].checked })
+    e.fresh = false
+  }
+  const repaintKeep = () => { const y = scrollY; paint(); scrollTo(0, y) }
   function projectForm() {
     const e = S.edit, cats = [...new Set(['Brand identity', 'Web design', 'Mobile app', 'E-commerce', 'Product design', ...S.projects.map((p) => p.category).filter(Boolean)])]
     return `<div class="ad-bar"><h1 class="ad-h">${e.id ? 'Edit project' : 'New project'}</h1><button class="ab" data-act="cancel">Back to projects</button></div>
 <form id="pf" class="ad-form" novalidate>
 <section class="ad-sec"><h3>Basic details</h3>${field('Title', input('title', e.title, 'required maxlength="80"'))}
 ${field('Page address', input('slug', e.slug, 'maxlength="60" autocapitalize="off"'), 'Used in the link: yoursite.com/project?p=this-part. Changing it later breaks old links.')}
-${field('Category', input('category', e.category, 'list="cats" maxlength="60"') + `<datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`, 'Separate several with commas.')}
+${catFields(e, cats)}
 ${field('Short summary', area('summary', e.summary, 2, 'maxlength="220"'))}
 ${field('Full description', area('description', e.description, 9), 'Leave a blank line between paragraphs.')}
 <div class="ad-3">${field('Client', input('client', e.client, 'maxlength="60"'))}${field('Your role', input('role', e.role, 'maxlength="60"'))}${field('Year', input('year', e.year, 'maxlength="9"'))}</div>
@@ -171,11 +212,20 @@ ${field('Client quote (optional)', area('quote', e.quote, 2, 'maxlength="300"'))
 <div class="ad-2">${field('Quote by', input('quote_name', e.quote_name, 'maxlength="60"'))}${field('Their role', input('quote_role', e.quote_role, 'maxlength="60"'))}</div>
 ${field('Case study link (optional)', input('link', e.link, 'type="url" placeholder="https://"'))}
 </section>
+<section class="ad-sec"><h3>More case study sections</h3><p class="ad-sub">Add anything else the project needs, such as a research scenario, empathy mapping, personas or competitor analysis. They show on the project page in this order, after the problem and approach.</p>
+${(e.blocks || []).map((b, i, a) => blockHtml(b, i, a.length)).join('')}
+<div class="blk-add"><select id="blk-pre" aria-label="Section to add">${BLOCK_PRESETS.map(([l], i) => `<option value="${i}">${esc(l)}</option>`).join('')}</select><button type="button" class="ab" data-act="blk-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add section</button></div>
+</section>
 <section class="ad-sec"><h3>Media</h3>${uploader('Cover image', 'prev-cover', 'cover')}<p class="ad-mut" style="margin:-.5rem 0 1.1rem">Landscape, about 4:3.</p>
 ${vuploader('Preview video (optional)', 'prev-vid', 'video')}<p class="ad-mut" style="margin:-.5rem 0 1.1rem">MP4 or WebM, under 40 MB.</p>
+<label class="ad-sw" style="margin-bottom:1.25rem"><input type="checkbox" name="thumb_video"${e.thumb_video ? ' checked' : ''}> Use this video as the project thumbnail (good for motion design). The cover image is still needed as a backup.</label>
 ${uploader('Wireframes (optional)', 'prev-wire', 'wireframes', true)}
 ${uploader('Mockups (optional)', 'prev-mock', 'mockups', true)}
 ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
+</section>
+<section class="ad-sec"><h3>Home page and search</h3><label class="ad-sw" style="margin-bottom:1.25rem"><input type="checkbox" name="featured"${e.featured ? ' checked' : ''}> Feature this project on the home page</label>
+${field('Search engine title (optional)', input('seo_title', e.seo_title || '', 'maxlength="70"'), 'Leave empty to use the project title. About 60 characters works best.')}
+${field('Search engine description (optional)', area('seo_description', e.seo_description || '', 2, 'maxlength="160"'), 'Leave empty to use the short summary. About 155 characters works best.')}
 </section>
 <div class="ad-foot"><label class="ad-sw"><input type="checkbox" name="published"${e.published ? ' checked' : ''}> Published (untick for a draft)</label><div class="btns"><button class="ab" type="button" data-act="cancel">Cancel</button><button class="ab pri" type="submit">Save project</button></div></div></form>`
   }
@@ -329,8 +379,18 @@ ${field('Notes (optional)', area('notes', e.notes, 3, 'maxlength="300"'))}
     if (r.error) throw r.error
     S.finEdit = null; S.rev.y = +row.date.slice(0, 4); S.rev.m = 'all'; S.rev.c = row.currency; S.fin = null; paint(); scrollTo(0, 0); toast('Entry saved')
   }
+  const SOCIALS = [['behance', 'Behance', 'Your Behance profile link.'], ['linkedin', 'LinkedIn', 'Your LinkedIn profile link.'], ['instagram', 'Instagram', 'Your Instagram profile link.'], ['twitter', 'X (Twitter)', 'Your X profile link.'], ['whatsapp', 'WhatsApp number', 'Digits only with the country code, for example 2348012345678. Visitors tap it to chat with you.']]
+  const SEO_PAGES = [['home', 'Home'], ['work', 'Work'], ['services', 'Services'], ['about', 'About'], ['contact', 'Contact']]
+  const cleanSoc = (k, v) => {
+    v = (v || '').trim(); if (!v) return ''
+    if (k === 'whatsapp') { if (isUrl(v)) return v; const d = v.replace(/[^0-9]/g, ''); if (d.length < 8) throw new Error('Enter the WhatsApp number with the country code, for example 2348012345678.'); return d }
+    if (!isUrl(v)) v = 'https://' + v.replace(/^\/+/, '')
+    try { new URL(v) } catch { throw new Error('The link for ' + k + ' does not look right.') }
+    return v
+  }
   function about() {
     const g = (k) => S.site[k] || D[k] || ''
+    const so = { ...(D.socials || {}), ...(S.site.socials || {}) }, se = S.site.seo || {}
     if (!S.imgs) S.imgs = { portraitSrc: g('portraitSrc'), heroSrc: g('heroSrc') }
     return `<div class="ad-bar"><h1 class="ad-h">About and home page</h1></div>
 <form id="af" class="ad-form" novalidate>
@@ -344,6 +404,12 @@ ${field('Footer text', area('heroText', g('heroText'), 3))}
 </section>
 <section class="ad-sec"><h3>About page</h3>${field('About (short summary)', area('about', g('about'), 5))}
 ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blank line between paragraphs.')}
+</section>
+<section class="ad-sec"><h3>Social links</h3><p class="ad-sub">These show as icons in the footer and on the contact page. Leave a box empty to hide that icon.</p>
+${SOCIALS.map(([k, l, h]) => field(l, input('soc_' + k, so[k] || '', k === 'whatsapp' ? 'inputmode="tel" placeholder="2348012345678"' : 'placeholder="https://"'), h)).join('')}
+</section>
+<section class="ad-sec"><h3>Search engine titles and descriptions</h3><p class="ad-sub">What Google shows for each page. Leave a box empty to keep the default. Titles around 60 characters and descriptions around 155 work best.</p>
+${SEO_PAGES.map(([k, l]) => `<div class="seo-pg"><h4>${l}</h4>${field('Title', input('seo_' + k + '_title', (se[k] || {}).title || '', 'maxlength="70"'))}${field('Description', area('seo_' + k + '_description', (se[k] || {}).description || '', 2, 'maxlength="160"'))}</div>`).join('')}
 </section>
 <section class="ad-sec"><h3>Pictures</h3>${uploader('Profile photo', 'prev-portraitSrc', 'portraitSrc')}${uploader('Home page picture (the big one at the top). Uploading one replaces the background video.', 'prev-heroSrc', 'heroSrc')}
 </section>
@@ -446,9 +512,9 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     if (!S.user) { app.innerHTML = login(); return }
     if (S.recover) { app.innerHTML = recovery(); return }
     if (S.noAccess) { app.innerHTML = noAccess(); return }
-    if (S.me && S.view !== 'overview' && S.view !== 'account' && !(S.view === 'team' ? S.me.role === 'owner' : can(S.view === 'invoice' ? 'revenue' : S.view))) S.view = 'overview'
+    if (S.me && S.view !== 'overview' && S.view !== 'account' && !(S.view === 'team' ? S.me.role === 'owner' : can(permOf(S.view)))) S.view = 'overview'
     if (S.view === 'invoice' && !S.inv) S.inv = newInv()
-    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : S.view === 'invoice' ? invoice() : S.view === 'account' ? account() : S.view === 'team' ? team() : overview()
+    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'categories' ? categories() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : S.view === 'invoice' ? invoice() : S.view === 'account' ? account() : S.view === 'team' ? team() : overview()
     app.innerHTML = shell(view)
     if (S.view === 'invoice') fitInv()
     if (S.view === 'invoice' && S.fin === null && !S.finBusy && !S.loading) loadFin()
@@ -472,8 +538,8 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     nav: (b) => { S.view = b.dataset.v; S.edit = null; paint(); scrollTo(0, 0) },
     logout: () => sb.auth.signOut(),
     pw: (b) => { const i = b.parentElement.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); b.innerHTML = `<i class="fa-regular ${show ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i>` },
-    new: () => { S.view = 'projects'; S.edit = { slug: '', title: '', category: '', summary: '', description: '', client: '', role: '', year: '', tools: [], link: '', cover_url: '', gallery: [], video_url: '', mockups: [], wireframes: [], problem: '', approach: '', results: '', process: '', quote: '', quote_name: '', quote_role: '', published: true, fresh: true }; paint(); scrollTo(0, 0) },
-    edit: (b) => { const p = S.projects.find((x) => x.id === b.dataset.id); if (p) { S.view = 'projects'; S.edit = { ...p, tools: [...(p.tools || [])], gallery: [...(p.gallery || [])], mockups: [...(p.mockups || [])], wireframes: [...(p.wireframes || [])], video_url: p.video_url || '', problem: p.problem || '', approach: p.approach || '', results: p.results || '', process: p.process || '', quote: p.quote || '', quote_name: p.quote_name || '', quote_role: p.quote_role || '' }; paint(); scrollTo(0, 0) } },
+    new: () => { S.view = 'projects'; S.edit = { slug: '', title: '', category: '', summary: '', description: '', client: '', role: '', year: '', tools: [], link: '', cover_url: '', gallery: [], video_url: '', mockups: [], wireframes: [], problem: '', approach: '', results: '', process: '', quote: '', quote_name: '', quote_role: '', subcategory: '', blocks: [], featured: false, thumb_video: false, seo_title: '', seo_description: '', published: true, fresh: true }; paint(); scrollTo(0, 0) },
+    edit: (b) => { const p = S.projects.find((x) => x.id === b.dataset.id); if (p) { S.view = 'projects'; S.edit = { ...p, tools: [...(p.tools || [])], gallery: [...(p.gallery || [])], mockups: [...(p.mockups || [])], wireframes: [...(p.wireframes || [])], video_url: p.video_url || '', problem: p.problem || '', approach: p.approach || '', results: p.results || '', process: p.process || '', quote: p.quote || '', quote_name: p.quote_name || '', quote_role: p.quote_role || '', subcategory: p.subcategory || '', blocks: (Array.isArray(p.blocks) ? p.blocks : []).map((b) => ({ ...b, images: [...(b.images || [])] })), featured: !!p.featured, thumb_video: !!p.thumb_video, seo_title: p.seo_title || '', seo_description: p.seo_description || '' }; paint(); scrollTo(0, 0) } },
     'inv-new': () => { S.inv = newInv(); paint() },
     'inv-add': () => { S.inv.items.push({ d: '', q: 1, r: 0 }); paint() },
     'inv-rm': (b) => { if (S.inv.items.length > 1) { S.inv.items.splice(+b.dataset.i, 1); paint() } },
@@ -502,6 +568,7 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     'fin-edit': (b) => { const x = (S.fin || []).find((y) => y.id === b.dataset.id); if (x) { S.finEdit = { ...x, tools: [...x.tools] }; paint(); scrollTo(0, 0) } },
     'fin-cancel': () => { S.finEdit = null; paint() },
     'fin-reload': () => { S.fin = null; S.finErr = ''; paint() },
+    'cat-reload': (b) => withBusy(b, async () => { await loadCats(); paint() }),
     'fin-del': (b) => {
       const x = (S.fin || []).find((y) => y.id === b.dataset.id)
       if (!x || !confirm(`Delete "${x.title}" from your revenue? This cannot be undone.`)) return
@@ -529,6 +596,49 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     },
     'rev-month': (b) => { const m = +b.dataset.m; S.rev.m = S.rev.m === m ? 'all' : m; paint() },
     cancel: () => { S.edit = null; paint() },
+    'blk-add': () => { syncEdit(); const pr = BLOCK_PRESETS[+($('#blk-pre') || {}).value || 0]; S.edit.blocks.push({ type: pr[1], title: pr[2], text: '', images: [], video: '' }); repaintKeep() },
+    'blk-up': (b) => { syncEdit(); const a = S.edit.blocks, i = +b.dataset.bi; if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; repaintKeep() } },
+    'blk-down': (b) => { syncEdit(); const a = S.edit.blocks, i = +b.dataset.bi; if (i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; repaintKeep() } },
+    'blk-del': (b) => { syncEdit(); if (!confirm('Delete this section?')) return; S.edit.blocks.splice(+b.dataset.bi, 1); repaintKeep() },
+    'blk-img-rm': (b) => { syncEdit(); S.edit.blocks[+b.dataset.bi].images.splice(+b.dataset.i, 1); repaintKeep() },
+    'blk-vid-rm': (b) => { syncEdit(); S.edit.blocks[+b.dataset.bi].video = ''; repaintKeep() },
+    feat: (b) => {
+      const p = S.projects.find((x) => x.id === b.dataset.id); if (!p) return
+      return withBusy(b, async () => { const r = await sb.from('projects').update({ featured: !p.featured }).eq('id', p.id); if (r.error) throw r.error; await loadProjects(); paint(); toast(p.featured ? 'Removed from the home page' : 'Featured on the home page') })
+    },
+    'cat-import': (b) => withBusy(b, async () => {
+      const names = [...new Set(S.projects.map((p) => String(p.category || '').split(',')[0].trim()).filter(Boolean))]
+      if (!names.length) throw new Error('No project has a category yet.')
+      const r = await sb.from('categories').insert(names.map((name, i) => ({ name, sort_order: i + 1 })), { defaultToNull: false }).select()
+      if (r.error) throw r.error
+      const pairs = [...new Set(S.projects.filter((p) => p.subcategory && p.category).map((p) => p.category.split(',')[0].trim() + '\u0001' + p.subcategory))]
+      const rows = pairs.map((x, i) => { const [c, sc] = x.split('\u0001'), par = r.data.find((y) => y.name === c); return par ? { name: sc, parent_id: par.id, sort_order: i + 1 } : null }).filter(Boolean)
+      if (rows.length) { const r2 = await sb.from('categories').insert(rows); if (r2.error) throw r2.error }
+      await loadCats(); paint(); toast('Categories created from your projects')
+    }),
+    'cat-rename': (b) => {
+      const c = S.cats.find((x) => x.id === b.dataset.id); if (!c) return
+      const n = (prompt('New name', c.name) || '').trim(); if (!n || n === c.name) return
+      return withBusy(b, async () => {
+        const r = await sb.from('categories').update({ name: n }).eq('id', c.id); if (r.error) throw r.error
+        const par = c.parent_id ? S.cats.find((x) => x.id === c.parent_id) : null
+        const r2 = par ? await sb.from('projects').update({ subcategory: n }).eq('category', par.name).eq('subcategory', c.name) : await sb.from('projects').update({ category: n }).eq('category', c.name)
+        if (r2.error) throw r2.error
+        await Promise.all([loadCats(), loadProjects()]); paint(); toast('Renamed')
+      })
+    },
+    'cat-del': (b) => {
+      const c = S.cats.find((x) => x.id === b.dataset.id); if (!c) return
+      const par = c.parent_id ? S.cats.find((x) => x.id === c.parent_id) : null
+      if (!confirm(par ? `Delete the sub category "${c.name}"? Its projects stay in "${par.name}".` : `Delete the category "${c.name}" and its sub categories? Its projects stay, but will have no category until you move them.`)) return
+      return withBusy(b, async () => {
+        const r = await sb.from('categories').delete().eq('id', c.id); if (r.error) throw r.error
+        const r2 = par ? await sb.from('projects').update({ subcategory: '' }).eq('category', par.name).eq('subcategory', c.name) : await sb.from('projects').update({ category: '', subcategory: '' }).eq('category', c.name)
+        if (r2.error) throw r2.error
+        await Promise.all([loadCats(), loadProjects()]); paint(); toast('Deleted')
+      })
+    },
+    'cat-up': (b) => catMove(b, -1), 'cat-down': (b) => catMove(b, 1),
     'rm-gal': (b) => { S.edit.gallery.splice(+b.dataset.i, 1); setGallery() },
     'rm-wire': (b) => { S.edit.wireframes.splice(+b.dataset.i, 1); setWire() },
     'rm-mock': (b) => { S.edit.mockups.splice(+b.dataset.i, 1); setMock() },
@@ -554,6 +664,35 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
       await saveSite(patch); S.lists = null; paint(); toast('Content saved')
     }),
   }
+  async function catMove(b, d) {
+    const c = S.cats.find((x) => x.id === b.dataset.id); if (!c) return
+    const sib = S.cats.filter((x) => (x.parent_id || null) === (c.parent_id || null)), i = sib.indexOf(c), j = i + d
+    if (j < 0 || j >= sib.length) return
+    ;[sib[i], sib[j]] = [sib[j], sib[i]]
+    const ch = []; sib.forEach((x, n) => { if (x.sort_order !== n + 1) { x.sort_order = n + 1; ch.push(x) } })
+    paint()
+    try { const rs = await Promise.all(ch.map((x) => sb.from('categories').update({ sort_order: x.sort_order }).eq('id', x.id))); const bad = rs.find((r) => r.error); if (bad) throw bad.error } catch (e) { toast(msg(e), true); loadCats().then(paint) }
+  }
+  function categories() {
+    const head = (extra = '') => `<div class="ad-bar"><div><h1 class="ad-h">Categories</h1><p class="ad-mut">Group your projects. A category can have sub categories, for example Product design with Fintech and Gaming UI under it.</p></div>${extra}</div>`
+    if (S.catsErr === 'missing') return head() + '<div class="ad-empty"><i class="fa-solid fa-database rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">One quick setup step</h2><p class="ad-mut">Open Supabase, go to SQL Editor, paste everything from <b>supabase/site-structure.sql</b> and click Run. Then check again.</p><button class="ab pri" data-act="cat-reload">I have run it, check again</button></div>'
+    if (S.catsErr) return head() + `<div class="ad-empty"><p class="ad-mut">${esc(S.catsErr)}</p><button class="ab" data-act="cat-reload">Try again</button></div>`
+    const T = tops(), inCat = (p, c, sc) => String(p.category || '').split(',')[0].trim() === c.name && (!sc || p.subcategory === sc.name)
+    const moveOpts = (p) => `<select data-move="${esc(p.id)}" aria-label="Move ${esc(p.title)} to another category"><option value="">Move to...</option>${T.map((c) => `<option value="${c.id}:">${esc(c.name)}</option>${subsOf(c.id).map((sc) => `<option value="${c.id}:${sc.id}">${esc(c.name)} / ${esc(sc.name)}</option>`).join('')}`).join('')}<option value="none">No category</option></select>`
+    const prow = (p) => `<li><span>${esc(p.title)}${p.subcategory ? `<small>${esc(p.subcategory)}</small>` : ''}</span>${moveOpts(p)}</li>`
+    const loose = S.projects.filter((p) => !T.some((c) => inCat(p, c)))
+    const addForm = `<form id="cf" class="cat-add" novalidate><input name="name" maxlength="60" placeholder="New category name, for example Product design" aria-label="New category name"><button class="ab pri" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add category</button></form>`
+    const cards = T.map((c, i) => {
+      const ss = subsOf(c.id), mine = S.projects.filter((p) => inCat(p, c))
+      return `<section class="ad-card cat-card"><div class="cat-h"><h2 class="ad-h2">${esc(c.name)}<small>${mine.length} ${mine.length === 1 ? 'project' : 'projects'}</small></h2><div class="cat-btns"><button class="ab icon sm" data-act="cat-up" data-id="${c.id}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" data-act="cat-down" data-id="${c.id}" aria-label="Move down"${i === T.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab sm" data-act="cat-rename" data-id="${c.id}">Rename</button><button class="ab sm dan" data-act="cat-del" data-id="${c.id}" aria-label="Delete ${esc(c.name)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></div>
+<p class="cat-lab">Sub categories</p><div class="rv-chips">${ss.length ? ss.map((sc, k) => `<span class="rv-chip">${esc(sc.name)}<button type="button" class="cx" data-act="cat-up" data-id="${sc.id}" aria-label="Move ${esc(sc.name)} earlier"${k === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button><button type="button" class="cx" data-act="cat-rename" data-id="${sc.id}" aria-label="Rename ${esc(sc.name)}"><i class="fa-solid fa-pen" aria-hidden="true"></i></button><button type="button" class="cx" data-act="cat-del" data-id="${sc.id}" aria-label="Delete ${esc(sc.name)}"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>`).join('') : '<span class="ad-mut">None yet</span>'}</div>
+<form class="cat-add sub" data-subf="${c.id}" novalidate><input name="name" maxlength="60" placeholder="Add a sub category, for example Fintech" aria-label="New sub category in ${esc(c.name)}"><button class="ab" type="submit">Add</button></form>
+${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(prow).join('')}</ul>` : ''}</section>`
+    }).join('')
+    const empty = !T.length ? `<div class="ad-empty"><i class="fa-solid fa-tags rv-big" aria-hidden="true"></i><h2 class="ad-h2" style="margin:0">No categories yet</h2><p class="ad-mut">Add your first one below${S.projects.some((p) => p.category) ? ', or create them from the categories your projects already use' : ''}.</p>${S.projects.some((p) => p.category) ? '<button class="ab pri" data-act="cat-import">Create them from my projects</button>' : ''}</div>` : ''
+    const lo = loose.length ? `<section class="ad-card cat-card"><div class="cat-h"><h2 class="ad-h2">Not in a category<small>${loose.length}</small></h2></div><ul class="cat-pl">${loose.map(prow).join('')}</ul></section>` : ''
+    return head() + addForm + empty + cards + (T.length ? lo : '')
+  }
   async function move(i, d) {
     const a = S.projects, j = i + d
     if (j < 0 || j >= a.length) return
@@ -578,6 +717,8 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     try {
       if (t === 'avatar') { const url = await upload(files[0], 'avatars', 480); await saveProfile($('#mf')?.elements.name.value.trim() || S.me.name || '', url); paint(); toast('Photo saved'); return }
       if (t === 'lphoto') { const row = S.lists[inp.dataset.l][+inp.dataset.i]; row.photo = await upload(files[0], 'clients'); box.querySelector('.ad-prev').innerHTML = prev(row.photo) }
+      else if (t === 'bimg') { syncEdit(); const b = S.edit.blocks[+inp.dataset.bi], urls = []; for (const f of files) urls.push(await upload(f, 'projects')); b.images = b.type === 'image' ? [urls[0]] : [...(b.images || []), ...urls]; repaintKeep(); return }
+      else if (t === 'bvid') { const f = files[0]; if (!/^video\/(mp4|webm)$/.test(f.type)) throw new Error('Choose an MP4 or WebM video.'); if (f.size > 40 * 1024 * 1024) throw new Error('That video is over 40 MB. Compress it first.'); syncEdit(); S.edit.blocks[+inp.dataset.bi].video = await upload(f, 'video'); repaintKeep(); return }
       else if (t === 'cover') { S.edit.cover_url = await upload(files[0], 'projects'); setCover() }
       else if (t === 'video') { const f = files[0]; if (!/^video\/(mp4|webm)$/.test(f.type)) throw new Error('Choose an MP4 or WebM video.'); if (f.size > 40 * 1024 * 1024) throw new Error('That video is over 40 MB. Compress it first.'); S.edit.video_url = await upload(f, 'video'); setVideo() }
       else if (t === 'wireframes') { for (const f of files) S.edit.wireframes.push(await upload(f, 'projects')); setWire() }
@@ -606,6 +747,13 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     }
     const t = e.target
     if (t.matches('input[type=file]')) return onFile(t)
+    if (t.dataset.bt !== undefined) { syncEdit(); const b = S.edit.blocks[+t.dataset.bt]; b.type = t.value; if (t.value === 'image') b.images = (b.images || []).slice(0, 1); repaintKeep(); return }
+    if (t.dataset.catsel !== undefined) { const sub = t.form.elements.subcategory; if (sub) sub.innerHTML = subOpts(t.value, ''); return }
+    if (t.dataset.move) {
+      const p = S.projects.find((x) => x.id === t.dataset.move), v = t.value; if (!p || !v) return
+      const [cid, sid] = v === 'none' ? ['', ''] : v.split(':'), c = S.cats.find((x) => x.id === cid), sc = S.cats.find((x) => x.id === sid)
+      return withBusy(t, async () => { const r = await sb.from('projects').update({ category: c ? c.name : '', subcategory: sc ? sc.name : '' }).eq('id', p.id); if (r.error) throw r.error; await loadProjects(); paint(); toast('Project moved') })
+    }
     if (t.dataset.tm === 'role') { const own = t.value === 'owner'; app.querySelectorAll('#tm-perms input[name=perm]').forEach((c) => { c.disabled = own; if (own) c.checked = true }); return }
     if (t.dataset.rev) { const k = t.dataset.rev; S.rev[k] = k === 'y' ? +t.value : k === 'm' ? (t.value === 'all' ? 'all' : +t.value) : t.value; paint() }
     if (t.name === 'project_id' && t.form?.id === 'ff') {
@@ -616,6 +764,7 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
   app.addEventListener('input', (e) => {
     const t = e.target
     if (t.dataset.inv) { setInv(t); return }
+    if (t.dataset.b !== undefined && S.edit) { const b = S.edit.blocks[+t.dataset.b]; if (b) b[t.dataset.k] = t.value }
     if (t.dataset.l) {
       const row = S.lists[t.dataset.l][+t.dataset.i]; row[t.dataset.k] = t.value
       if (t.dataset.l === 'tools' && t.dataset.k === 'name' && (!row.logo || row.logo === 'none') && autoLogo(t.value)) { row.logo = autoLogo(t.value); const sel = t.closest('.ad-rep').querySelector('select'); if (sel) sel.value = row.logo }
@@ -627,6 +776,16 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     e.preventDefault()
     const f = e.target
     if (f.id === 'lf') return doLogin(f)
+    if (f.id === 'cf') return withBusy(f.querySelector('[type=submit]'), async () => {
+      const name = f.elements.name.value.trim(); if (!name) throw new Error('Type a category name first.')
+      const r = await sb.from('categories').insert({ name, sort_order: tops().length + 1 }); if (r.error) throw r.error
+      await loadCats(); paint(); toast('Category added')
+    })
+    if (f.dataset.subf) return withBusy(f.querySelector('[type=submit]'), async () => {
+      const name = f.elements.name.value.trim(); if (!name) throw new Error('Type a sub category name first.')
+      const r = await sb.from('categories').insert({ name, parent_id: f.dataset.subf, sort_order: subsOf(f.dataset.subf).length + 1 }); if (r.error) throw r.error
+      await loadCats(); paint(); toast('Sub category added')
+    })
     if (f.id === 'pf') return withBusy(f.querySelector('[type=submit]'), () => saveProject(f))
     if (f.id === 'af') return withBusy(f.querySelector('[type=submit]'), () => saveAbout(f))
     if (f.id === 'mf') return withBusy(f.querySelector('[type=submit]'), async () => { await saveProfile(f.elements.name.value.trim(), S.me.avatar_url || ''); paint(); toast('Profile saved') })
@@ -666,7 +825,7 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
   }
   async function saveProject(f) {
     const v = (n) => f.elements[n].value.trim(), e = S.edit
-    const row = { title: v('title'), slug: slugify(v('slug') || v('title')), category: v('category'), summary: v('summary'), description: v('description'), client: v('client'), role: v('role'), year: v('year'), tools: v('tools').split(',').map((s) => s.trim()).filter(Boolean), link: v('link'), cover_url: e.cover_url || '', gallery: e.gallery, video_url: e.video_url || '', mockups: e.mockups || [], wireframes: e.wireframes || [], problem: v('problem'), approach: v('approach'), process: v('process'), results: v('results'), quote: v('quote'), quote_name: v('quote_name'), quote_role: v('quote_role'), published: f.elements.published.checked, updated_at: new Date().toISOString() }
+    const row = { title: v('title'), slug: slugify(v('slug') || v('title')), category: v('category'), summary: v('summary'), description: v('description'), client: v('client'), role: v('role'), year: v('year'), tools: v('tools').split(',').map((s) => s.trim()).filter(Boolean), link: v('link'), cover_url: e.cover_url || '', gallery: e.gallery, video_url: e.video_url || '', mockups: e.mockups || [], wireframes: e.wireframes || [], problem: v('problem'), approach: v('approach'), process: v('process'), results: v('results'), quote: v('quote'), quote_name: v('quote_name'), quote_role: v('quote_role'), subcategory: f.elements.subcategory ? v('subcategory') : '', featured: f.elements.featured.checked, thumb_video: f.elements.thumb_video.checked, blocks: (e.blocks || []).map((b) => ({ type: b.type || 'text', title: (b.title || '').trim(), text: (b.text || '').trim(), images: (b.images || []).filter(Boolean), video: b.video || '' })).filter((b) => b.title || b.text || b.images.length || b.video), seo_title: v('seo_title'), seo_description: v('seo_description'), published: f.elements.published.checked, updated_at: new Date().toISOString() }
     if (!row.title) throw new Error('Add a title.')
     if (!row.slug) throw new Error('Add a page address.')
     if (!row.cover_url) throw new Error('Add a cover image.')
@@ -675,12 +834,14 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     let r
     if (e.id) r = await sb.from('projects').update(row).eq('id', e.id)
     else { row.sort_order = S.projects.length ? Math.min(...S.projects.map((p) => p.sort_order)) - 1 : 1; r = await sb.from('projects').insert(row) }
-    if (r.error) throw r.error
+    if (r.error) throw (/column|schema cache/i.test(r.error.message || '') ? new Error('Your database needs one update first. Open Supabase, go to SQL Editor, paste everything from supabase/site-structure.sql, click Run, then save again.') : r.error)
     await loadProjects(); S.edit = null; paint(); scrollTo(0, 0); toast('Project saved')
   }
   async function saveAbout(f) {
     const v = (n) => f.elements[n].value.trim(), patch = {}
     ;['name', 'brand', 'role', 'roles', 'location', 'phone', 'email', 'heroTitle', 'heroText', 'about', 'aboutLong'].forEach((k) => (patch[k] = v(k)))
+    patch.socials = {}; SOCIALS.forEach(([k]) => { patch.socials[k] = cleanSoc(k, f.elements['soc_' + k].value) })
+    patch.seo = {}; SEO_PAGES.forEach(([k]) => { const t = f.elements['seo_' + k + '_title'].value.trim(), d = f.elements['seo_' + k + '_description'].value.trim(); if (t || d) patch.seo[k] = { title: t, description: d } })
     Object.assign(patch, S.imgs)
     await saveSite(patch); toast('Saved. The website now shows your changes.')
   }

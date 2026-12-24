@@ -10,13 +10,43 @@
   const SITE_URL = (C.siteUrl || '').replace(/\/+$/, '')
   const list = (t = '') => String(t).split(',').map((x) => x.trim()).filter(Boolean)
   const pills = (c) => list(c).map((x) => `<span class="pill">${esc(x)}</span>`).join('')
+  const plabel = (p) => pills([p.category, p.subcategory].filter(Boolean).join(','))
+  const SOC = [['behance', 'Behance', 'fa-brands fa-behance'], ['linkedin', 'LinkedIn', 'fa-brands fa-linkedin-in'], ['instagram', 'Instagram', 'fa-brands fa-instagram'], ['twitter', 'X (Twitter)', 'fa-brands fa-x-twitter'], ['whatsapp', 'WhatsApp', 'fa-brands fa-whatsapp']]
+  const socUrl = (k, v) => (k === 'whatsapp' && !isUrl(v) ? 'https://wa.me/' + String(v).replace(/[^0-9]/g, '') : v)
+  function socials(d) {
+    const s = d.socials || {}, on = SOC.filter(([k]) => String(s[k] || '').trim())
+    $$('[data-soc]').forEach((e) => {
+      const lab = e.dataset.soc === 'labels'
+      e.hidden = !on.length
+      e.innerHTML = on.map(([k, n, ic]) => `<a href="${esc(socUrl(k, String(s[k]).trim()))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(n)}" title="${esc(n)}"><i class="${ic}" aria-hidden="true"></i>${lab ? `<span>${esc(n)}</span>` : ''}</a>`).join('')
+    })
+  }
+  const PAGE = document.body.dataset.page || ''
+  function seo(d) {
+    const x = (d.seo || {})[PAGE] || {}
+    if (x.title) { document.title = x.title; meta('meta[property="og:title"]', 'property', 'og:title', x.title) }
+    if (x.description) { meta('meta[name=description]', 'name', 'description', x.description); meta('meta[property="og:description"]', 'property', 'og:description', x.description) }
+  }
+  function playVis(root) {
+    const vs = [...root.querySelectorAll('video[data-thumb]')]
+    if (!vs.length) return
+    if (reduced || !('IntersectionObserver' in window)) return
+    const io = new IntersectionObserver((en) => en.forEach((x) => (x.isIntersecting ? x.target.play().catch(() => {}) : x.target.pause())), { threshold: 0.25 })
+    vs.forEach((v) => io.observe(v))
+  }
+  const catTree = (d) => {
+    const rows = d.cats || [], tree = [], find = (n) => tree.find((c) => c.name === n)
+    rows.filter((r) => !r.parent_id).forEach((r) => tree.push({ name: r.name, subs: rows.filter((q) => q.parent_id === r.id).map((q) => q.name) }))
+    ;(d.projects || []).forEach((p) => { const n = list(p.category)[0]; if (!n) return; let c = find(n); if (!c) tree.push((c = { name: n, subs: [] })); if (p.subcategory && !c.subs.includes(p.subcategory)) c.subs.push(p.subcategory) })
+    return tree
+  }
   let CUR = D
 
   const LOCAL = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
   const fixLinks = () => {
     if (!LOCAL) return
     $$('a[href]').forEach((a) => {
-      const h = a.getAttribute('href'), n = h.replace(/^\.\/(?=$|#)/, 'index.html').replace(/^(about|project)(?=$|[?#])/, '$1.html')
+      const h = a.getAttribute('href'), n = h.replace(/^\.\/(?=$|#)/, 'index.html').replace(/^(about|project|work|services|contact)(?=$|[?#])/, '$1.html')
       if (n !== h) a.setAttribute('href', n)
     })
   }
@@ -79,27 +109,38 @@
     }, 2400)
   }
 
-  const zcard = (p, rv = true, n = 0) => `<a class="zc"${rv ? ' data-rv' : ` style="--i:${Math.min(n, 8)}"`} href="project?p=${encodeURIComponent(p.slug)}"><div class="zc-in"><div class="pills">${pills(p.category)}</div><h3>${esc(p.title)}</h3>${p.summary ? `<p class="zc-sum">${esc(p.summary)}</p>` : ''}${p.src ? `<div class="zc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy" style="view-transition-name:${vt(p.slug)}"></div>` : ''}</div></a>`
+  const zcard = (p, rv = true, n = 0) => `<a class="zc"${rv ? ' data-rv' : ` style="--i:${Math.min(n, 8)}"`} href="project?p=${encodeURIComponent(p.slug)}"><div class="zc-in"><div class="pills">${plabel(p)}</div><h3>${esc(p.title)}</h3>${p.summary ? `<p class="zc-sum">${esc(p.summary)}</p>` : ''}${p.thumbVideo && p.video ? `<div class="zc-img"><video data-thumb src="${esc(p.video)}"${p.src ? ` poster="${esc(p.src)}"` : ''} muted loop playsinline preload="metadata" aria-label="${esc(p.title)}"></video></div>` : p.src ? `<div class="zc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy" style="view-transition-name:${vt(p.slug)}"></div>` : ''}</div></a>`
 
-  function workFilter(projects) {
-    const sel = $('#browse-cat'), out = $('#work-list')
+  function workFilter(projects, d) {
+    const sel = $('#browse-cat'), sub = $('#browse-sub'), out = $('#work-list')
     if (!sel || !out) return
-    const ordered = []
-    projects.forEach((p) => { const c = list(p.category)[0] || 'More work'; let g = ordered.find((x) => x.c === c); if (!g) ordered.push((g = { c, items: [] })); g.items.push(p) })
-    const all = ordered.flatMap((g) => g.items), cats = []
-    all.forEach((p) => list(p.category).forEach((c) => { if (!cats.includes(c)) cats.push(c) }))
-    $('.bsel').hidden = cats.length < 2
-    const keep = cats.includes(sel.value) ? sel.value : 'All'
-    sel.innerHTML = ['All'].concat(cats).map((c) => `<option value="${esc(c)}">${c === 'All' ? 'All projects' : esc(c)}</option>`).join('')
+    const tree = catTree(d).filter((c) => projects.some((p) => list(p.category).includes(c.name)))
+    const subsOf = (c) => ((tree.find((x) => x.name === c) || {}).subs || []).filter((n) => projects.some((p) => list(p.category).includes(c) && p.subcategory === n))
+    const cw = $('#cat-wrap'), sw = $('#sub-wrap')
+    if (cw) cw.hidden = tree.length < 2
+    const keep = tree.some((c) => c.name === sel.value) ? sel.value : 'All'
+    sel.innerHTML = ['All'].concat(tree.map((c) => c.name)).map((c) => `<option value="${esc(c)}">${c === 'All' ? 'All projects' : esc(c)}</option>`).join('')
     sel.value = keep
+    const fillSub = () => {
+      const subs = sel.value === 'All' ? [] : subsOf(sel.value), cur = sub ? sub.value : ''
+      if (!sub) return
+      sub.innerHTML = ['All'].concat(subs).map((c) => `<option value="${esc(c)}">${c === 'All' ? 'All in this category' : esc(c)}</option>`).join('')
+      sub.value = subs.includes(cur) ? cur : 'All'
+      if (sw) sw.hidden = !subs.length
+    }
     const draw = (swap) => {
-      const items = sel.value === 'All' ? all : all.filter((p) => list(p.category).includes(sel.value))
-      out.innerHTML = `<div class="zgrid${swap ? ' swap' : ''}">${items.map((p, n) => zcard(p, !swap, n)).join('')}</div>`
-      fixLinks()
+      const grouped = []
+      projects.forEach((p) => { const c = list(p.category)[0] || 'More work'; let g = grouped.find((x) => x.c === c); if (!g) grouped.push((g = { c, items: [] })); g.items.push(p) })
+      const all = grouped.flatMap((g) => g.items)
+      let items = sel.value === 'All' ? all : all.filter((p) => list(p.category).includes(sel.value))
+      if (sub && sub.value && sub.value !== 'All') items = items.filter((p) => p.subcategory === sub.value)
+      out.innerHTML = items.length ? `<div class="zgrid${swap ? ' swap' : ''}">${items.map((p, n) => zcard(p, !swap, n)).join('')}</div>` : '<p class="lead">No projects here yet.</p>'
+      fixLinks(); playVis(out)
       if (swap && window.ScrollTrigger) { const r = () => ScrollTrigger.refresh(); requestAnimationFrame(r); $$('#work-list img').forEach((im) => { if (!im.complete) im.addEventListener('load', r, { once: true }) }) }
     }
-    sel.onchange = () => draw(true)
-    draw(false)
+    sel.onchange = () => { if (sub) sub.value = 'All'; fillSub(); draw(true) }
+    if (sub) sub.onchange = () => draw(true)
+    fillSub(); draw(false)
   }
 
   function strips(projects) {
@@ -140,9 +181,12 @@
     startLoc(list(d.location))
     set('#roles', list(d.roles).map((r) => `<span>${esc(r)}</span>`).join(''))
     strips(d.projects)
-    workFilter(d.projects)
+    const scope = ($('#work-list') || {}).dataset?.scope, feat = d.projects.filter((p) => p.featured), shown = scope === 'featured' && feat.length ? feat : d.projects
+    workFilter(shown, d)
+    const wa = $('#work-all'); if (wa) wa.hidden = shown.length >= d.projects.length
+    socials(d); seo(d)
     set('#cards', d.services.map((s) => `<article class="glass tilt"><div class="tilt-in"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div></article>`).join(''))
-    set('#foot-services', d.services.map((s) => `<li><a href="./#services">${esc(s.title)}</a></li>`).join(''))
+    set('#foot-services', d.services.map((s) => `<li><a href="services">${esc(s.title)}</a></li>`).join(''))
     renderTools(d.tools)
     set('#steps', d.process.map((s) => `<li data-rv><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join(''))
     set('#story', paras(d.aboutLong || d.about).map((t) => `<p class="lead story">${esc(t)}</p>`).join(''))
@@ -159,7 +203,7 @@
     const main = $('#p-main'), miss = $('#p-missing')
     if (!p) { main.hidden = true; miss.hidden = !ready; return }
     miss.hidden = true; main.hidden = false
-    set('#p-cat', pills(p.category))
+    set('#p-cat', plabel(p))
     $('#p-title').textContent = p.title
     $('#p-summary').textContent = p.summary; $('#p-summary').hidden = !p.summary
     const facts = [['Client', p.client], ['Role', p.role], ['Year', p.year]].filter((f) => f[1])
@@ -168,6 +212,8 @@
     const cover = $('#p-cover')
     if (p.src) { cover.src = p.src; cover.alt = p.title; cover.style.viewTransitionName = vt(p.slug) }
     cover.parentElement.hidden = !p.src
+    const cv = $('#p-cover-vid'), useVid = !!(p.thumbVideo && p.video)
+    if (cv) { cv.hidden = !useVid; cover.hidden = useVid; if (useVid) { cv.src = p.video; cv.poster = p.src || ''; cover.parentElement.hidden = false; cv.play().catch(() => {}) } }
     const ctas = ['Hire me', 'Work with me', 'Get in touch', "Let's work together", "Let's make things"]
     $('#p-cta').textContent = ctas[[...p.slug].reduce((n, c) => n + c.charCodeAt(0), 0) % ctas.length]
     const back = $('#p-back'); back.hidden = false
@@ -180,11 +226,22 @@
     $('#p-gallery-wrap').hidden = !gal.length
     set('#p-gallery', gal.map((s) => `<img data-depth src="${esc(s)}" alt="${esc(p.title)} detail" loading="lazy">`).join(''))
     const vw = $('#p-video-wrap'), vd = $('#p-video')
-    vw.hidden = !isUrl(p.video) && !p.video
+    vw.hidden = (!isUrl(p.video) && !p.video) || (p.thumbVideo && !!p.video)
     if (!vw.hidden) { vd.poster = p.src || ''; vd.src = p.video; if ('IntersectionObserver' in window) new IntersectionObserver((en) => en.forEach((x) => (x.isIntersecting ? vd.play().catch(() => {}) : vd.pause())), { threshold: 0.35 }).observe(vd) }
     const cs = [['The problem', p.problem], ['The approach', p.approach]].filter((x) => x[1])
     $('#p-case').hidden = !cs.length
     set('#p-case', cs.map(([k, t], n) => `<article class="case-c" data-rv><small>${String(n + 1).padStart(2, '0')}</small><h3>${k}</h3>${paras(t).map((x) => `<p>${esc(x)}</p>`).join('')}</article>`).join(''))
+    const blk = (p.blocks || []).filter((b) => b && (b.title || b.text || (b.images || []).length || b.video))
+    set('#p-blocks', blk.map((b) => {
+      const h = b.title ? `<h2>${esc(b.title)}</h2>` : '', t = b.type || 'text', im = (b.images || []).filter(Boolean)
+      let body = ''
+      if (t === 'list') body = `<ul class="blk-list">${String(b.text || '').split('\n').map((x) => x.trim()).filter(Boolean).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`
+      else if (t === 'image') body = (im[0] ? `<figure class="blk-fig"><img src="${esc(im[0])}" alt="${esc(b.title || p.title)}" loading="lazy">${b.text ? `<figcaption>${esc(b.text)}</figcaption>` : ''}</figure>` : '')
+      else if (t === 'images') body = (b.text ? paras(b.text).map((x) => `<p class="lead">${esc(x)}</p>`).join('') : '') + `<div class="blk-grid">${im.map((u) => `<img src="${esc(u)}" alt="${esc(b.title || p.title)}" loading="lazy">`).join('')}</div>`
+      else if (t === 'video') body = (b.video ? `<video class="blk-vid" src="${esc(b.video)}" controls muted loop playsinline preload="metadata"></video>` : '') + (b.text ? `<p class="lead">${esc(b.text)}</p>` : '')
+      else body = paras(b.text).map((x) => `<p class="lead">${esc(x)}</p>`).join('')
+      return `<article class="wrap block blk" data-rv>${h}${body}</article>`
+    }).join(''))
     const wf = (p.wireframes || []).filter(Boolean)
     $('#p-wire-wrap').hidden = !wf.length
     set('#p-wire', wf.map((s) => `<img class="wf" src="${esc(s)}" alt="${esc(p.title)} wireframe" loading="lazy">`).join(''))
@@ -201,9 +258,9 @@
     const n = d.projects[(i + 1) % d.projects.length], nx = $('#p-next')
     nx.hidden = d.projects.length < 2
     if (d.projects.length > 1) nx.innerHTML = `<a class="next" href="project?p=${encodeURIComponent(n.slug)}"><div><small>Next project</small><h3>${esc(n.title)}</h3><span class="go">View project <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span></div>${n.src ? `<img src="${esc(n.src)}" alt="" loading="lazy">` : '<span></span>'}</a>`
-    const title = `${p.title} | ${d.brand}`
+    const title = p.seoTitle || `${p.title} | ${d.brand}`
     document.title = title
-    const desc = p.summary || `${p.title}, a ${p.category || 'design'} project by ${d.name}.`
+    const desc = p.seoDesc || p.summary || `${p.title}, a ${p.category || 'design'} project by ${d.name}.`
     meta('meta[name=description]', 'name', 'description', desc)
     meta('meta[property="og:title"]', 'property', 'og:title', title)
     meta('meta[property="og:description"]', 'property', 'og:description', desc)
@@ -216,11 +273,11 @@
   const REST = (path) => fetch(`${C.supabaseUrl.replace(/\/+$/, '')}/rest/v1/${path}`, { headers: { apikey: C.supabaseAnonKey } }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
   async function remote() {
     if (!C.supabaseUrl || !C.supabaseAnonKey) return null
-    const [s, pr] = await Promise.all([REST('site_settings?id=eq.1&select=data'), REST('projects?select=*&published=eq.true&order=sort_order.asc')])
-    return { site: s[0]?.data, projects: pr }
+    const [s, pr, cats] = await Promise.all([REST('site_settings?id=eq.1&select=data'), REST('projects?select=*&published=eq.true&order=sort_order.asc'), REST('categories?select=*&order=sort_order.asc').catch(() => [])])
+    return { site: s[0]?.data, projects: pr, cats }
   }
   const stepsOf = (t = '') => String(t).split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [a, ...b] = l.split('|'); return { title: a.trim(), text: b.join('|').trim() } })
-  const norm = (x) => ({ slug: x.slug, title: x.title, category: x.category || '', summary: x.summary || '', description: x.description || '', client: x.client || '', role: x.role || '', year: x.year || '', tools: x.tools || [], link: x.link || '', src: x.cover_url || '', gallery: x.gallery || [], video: x.video_url || '', mockups: x.mockups || [], wireframes: x.wireframes || [], problem: x.problem || '', approach: x.approach || '', results: x.results || '', process: stepsOf(x.process), quote: x.quote || '', quoteName: x.quote_name || '', quoteRole: x.quote_role || '' })
+  const norm = (x) => ({ slug: x.slug, title: x.title, category: x.category || '', summary: x.summary || '', description: x.description || '', client: x.client || '', role: x.role || '', year: x.year || '', tools: x.tools || [], link: x.link || '', src: x.cover_url || '', gallery: x.gallery || [], video: x.video_url || '', mockups: x.mockups || [], wireframes: x.wireframes || [], problem: x.problem || '', approach: x.approach || '', results: x.results || '', process: stepsOf(x.process), quote: x.quote || '', quoteName: x.quote_name || '', quoteRole: x.quote_role || '', subcategory: x.subcategory || '', featured: !!x.featured, thumbVideo: !!x.thumb_video, blocks: Array.isArray(x.blocks) ? x.blocks : [], seoTitle: x.seo_title || '', seoDesc: x.seo_description || '' })
   const TEXT = ['name', 'brand', 'role', 'roles', 'location', 'phone', 'heroTitle', 'heroText', 'email', 'about', 'aboutLong', 'heroSrc', 'servicesSrc', 'contactSrc', 'portraitSrc']
   const LISTS = ['process', 'testimonials', 'services', 'tools']
   const PV = window.SITE_PREVIEW
@@ -241,6 +298,9 @@
     TEXT.forEach((k) => { if (typeof s[k] === 'string' && s[k].trim()) d[k] = s[k] })
     LISTS.forEach((k) => { if (Array.isArray(s[k])) d[k] = s[k] })
     if (res.projects.length) d.projects = res.projects.map(norm)
+    d.cats = res.cats || []
+    if (s.socials && typeof s.socials === 'object') d.socials = { ...D.socials, ...s.socials }
+    if (s.seo && typeof s.seo === 'object') d.seo = s.seo
     return d
   }
 
@@ -422,7 +482,7 @@
   const pinHero = () => { const h = $('#home'); if (h) h.style.top = Math.min(0, innerHeight - h.offsetHeight) + 'px' }
   addEventListener('resize', pinHero); addEventListener('load', pinHero)
   const paint = (d) => { render(fill(d), true); pinHero(); motion(); show(); setTimeout(pinHero, 600) }
-  if (!$('#p-main')) canon(location.pathname.split('/').pop().replace(/\.html$/, '') === 'about' ? 'about' : '')
+  if (!$('#p-main')) canon((pg => (['about', 'work', 'services', 'contact'].includes(pg) ? pg : ''))(location.pathname.split('/').pop().replace(/\.html$/, '')))
   if (!hasRemote) paint(D)
   else {
     const t = setTimeout(() => paint(D), 3000)

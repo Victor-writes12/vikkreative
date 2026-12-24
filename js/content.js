@@ -2,7 +2,7 @@ window.SITE_CONFIG = {
   siteUrl: '',
   supabaseUrl: 'https://bmlgxcdhruticmvigbqe.supabase.co',
   supabaseAnonKey: 'sb_publishable_ARrCbURYXNO1WFXaM5gIDQ_49Wwo2g5',
-  web3formsKey: '',
+  web3formsKey: 'cabf11e3-5e2b-4d5c-91d4-a4ff865f8577',
 }
 
 window.LOGOS = {
@@ -70,6 +70,9 @@ window.SITE = {
   contactSrc: 'images/contact.webp',
   portraitSrc: 'images/portrait.webp',
   email: 'ibrahimvictor2001@gmail.com',
+  socials: { behance: '', linkedin: '', instagram: '', twitter: '', whatsapp: '' },
+  seo: {},
+  cats: [],
   about: 'I am a product and visual designer with several years of experience shipping fintech, entertainment, e-commerce and brand identity work. I care about clear structure, fast interfaces and details that make a first-time visitor feel safe.',
   aboutLong: 'I started designing because I wanted software that feels obvious to use. Since then I have worked on fintech wallets, entertainment apps, e-commerce stores and brand identities for businesses at different stages.\n\nI work closely with founders and developers, so what I design is something a team can actually build and ship. Replace this text with your own story in the admin.',
   process: [
