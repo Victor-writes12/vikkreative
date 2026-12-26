@@ -322,3 +322,35 @@ body.ad{background:var(--bg);color:var(--fg)}
 .cat-pl li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px}
 .cat-pl li>span{font-weight:500}.cat-pl small{display:block;color:var(--mut);font-weight:400}
 .cat-pl select{min-height:2.3rem;padding:.3rem 2rem .3rem .8rem;border:1px solid #d5d9e0;border-radius:999px;background:#fff;font:500 .88rem var(--f-body);max-width:100%}
+
+.blk-d>summary,.blk-ed.std .blk-sum{display:flex;align-items:center;justify-content:space-between;gap:.6rem;cursor:pointer;list-style:none}
+.blk-d>summary::-webkit-details-marker{display:none}
+.blk-ed.std .blk-sum{cursor:default}
+.blk-name{display:grid;gap:.1rem;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.blk-name small{color:var(--mut);font-weight:400;font-size:.8rem}
+.blk-ed.off{opacity:.6}
+.blk-ed.std{background:#f6f7f9;border-style:dashed}
+.blk-body{margin-top:1rem}
+.blk-numsw{align-self:end;margin-bottom:1.1rem}
+.blk-items{display:grid;gap:.8rem;margin-bottom:1rem}
+.blk-item{padding:.9rem;border:1px solid var(--line);border-radius:12px;background:#fff}
+.ad-prev .pv.ic{width:3.5rem;aspect-ratio:1;border-radius:50%}
+.ad-prev .pv.wide{width:min(100%,360px);aspect-ratio:auto}
+.ad-prev .pv video{width:100%;display:block}
+.blk-add{margin-bottom:1rem}
+
+.ad-nav button.grp{justify-content:flex-start}
+.ad-nav button.grp .car{margin-left:auto;width:auto;font-size:.7rem;transition:transform .25s}
+.ad-nav button.grp[aria-expanded=true] .car{transform:rotate(180deg)}
+.ad-nav button.grp.on{color:#fff}
+.ad-nav button.grp.on>i:first-child{color:#ff6b63}
+.ad-subnav{display:grid;gap:.15rem;margin:0 0 .3rem 1.35rem;padding-left:.6rem;border-left:1px solid rgba(255,255,255,.1)}
+.ad-subnav[hidden]{display:none}
+.ad-nav .ad-subnav button{min-height:2.4rem;padding:.4rem .75rem;font-size:.9rem}
+.ad-nav .ad-subnav button[aria-current=page]::before{left:-.7rem}
+.web-tabs{display:flex;gap:.45rem;margin:0 0 1.25rem;padding-bottom:.2rem;overflow-x:auto;scrollbar-width:thin}
+.web-tabs button{display:inline-flex;align-items:center;gap:.5rem;flex:none;min-height:2.5rem;padding:.4rem 1rem;border:1px solid #d5d9e0;border-radius:999px;background:#fff;color:#344054;font:500 .9rem var(--f-body);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.web-tabs button:hover{border-color:#101218}
+.web-tabs button[aria-current=page]{background:#101218;border-color:#101218;color:#fff}
+.web-tabs button i{font-size:.85rem}
+@media(max-width:900px){.ad-subnav{display:none}.ad-nav button.grp .car{display:none}}

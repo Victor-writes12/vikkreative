@@ -27,9 +27,12 @@
   const SET = [['team', 'Team', 'fa-user-group'], ['account', 'Account', 'fa-circle-user']]
   const can = (p) => !!S.me && (S.me.role === 'owner' || S.me.perms.includes(p))
   const avatar = (m, cls = '') => (m && m.avatar_url ? `<img class="av ${cls}" src="${esc(m.avatar_url)}" alt="">` : `<span class="av ${cls}">${esc(String((m && (m.name || m.email)) || '?').trim().charAt(0).toUpperCase())}</span>`)
-  const PERM_OF = { invoice: 'revenue', categories: 'projects' }
+  const PERM_OF = { invoice: 'revenue', categories: 'projects', services: 'content', testimonials: 'content', tools: 'content', process: 'content', contact: 'about', socials: 'about', seo: 'about' }
+  const WEB = [['about', 'Home and about', 'fa-house'], ['services', 'Services', 'fa-briefcase'], ['testimonials', 'Testimonials', 'fa-comments'], ['tools', 'Tools and skills', 'fa-screwdriver-wrench'], ['process', 'How I work', 'fa-list-ol'], ['contact', 'Contact card', 'fa-envelope'], ['socials', 'Social links', 'fa-share-nodes'], ['seo', 'Search (SEO)', 'fa-magnifying-glass']]
+  const inWeb = () => WEB.some(([v]) => v === S.view)
+  const webAvail = () => WEB.filter(([v]) => can(permOf(v)))
   const permOf = (v) => PERM_OF[v] || v
-  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['categories', 'Categories', 'fa-tags'], ['revenue', 'Revenue', 'fa-chart-line'], ['invoice', 'Invoices', 'fa-file-invoice'], ['about', 'About', 'fa-user'], ['content', 'Content', 'fa-sliders']]
+  const NAV = [['overview', 'Overview', 'fa-gauge'], ['projects', 'Projects', 'fa-layer-group'], ['categories', 'Categories', 'fa-tags'], ['revenue', 'Revenue', 'fa-chart-line'], ['invoice', 'Invoices', 'fa-file-invoice'], ['web', 'Website', 'fa-globe'], ['testimonials', 'Testimonials', 'fa-comments']]
   const LISTS = {
     tools: { title: 'Tools and skills (the moving strip)', add: 'Add tool', blank: () => ({ name: '', logo: 'none' }), fields: [['name', 'Name', 'input'], ['logo', 'Logo', 'logo']], label: (x) => x.name },
     services: { title: 'Services', add: 'Add service', blank: () => ({ title: '', text: '' }), fields: [['title', 'Title', 'input'], ['text', 'Description', 'textarea']], label: (x) => x.title },
@@ -135,12 +138,17 @@ ${loginBody()}
 <a class="lg-back" href="../"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Back to website</a>
 </div></main></div>`
   }
-  const navBtns = (list, c) => list.map(([v, l, i]) => `<button${c ? ` class="${c}"` : ''} data-act="nav" data-v="${v}"${S.view === v ? ' aria-current="page"' : ''}><i class="fa-solid ${i}" aria-hidden="true"></i>${l}</button>`).join('')
+  const navBtns = (list, c) => list.map(([v, l, i]) => v === 'web' ? webGroup() : `<button${c ? ` class="${c}"` : ''} data-act="nav" data-v="${v}"${S.view === v ? ' aria-current="page"' : ''}><i class="fa-solid ${i}" aria-hidden="true"></i>${l}</button>`).join('')
+  function webGroup() {
+    const av = webAvail(), open = S.webOpen === undefined ? inWeb() && S.view !== 'testimonials' : S.webOpen
+    return `<button class="grp${inWeb() && S.view !== 'testimonials' ? ' on' : ''}" data-act="web" aria-expanded="${open}" aria-controls="web-sub"><i class="fa-solid fa-globe" aria-hidden="true"></i>Website<i class="fa-solid fa-chevron-down car" aria-hidden="true"></i></button><div class="ad-subnav" id="web-sub"${open ? '' : ' hidden'}>${av.filter(([v]) => v !== 'testimonials').map(([v, l, i]) => `<button data-act="nav" data-v="${v}"${S.view === v ? ' aria-current="page"' : ''}><i class="fa-solid ${i}" aria-hidden="true"></i>${l}</button>`).join('')}</div>`
+  }
+  const webTabs = () => `<nav class="web-tabs" aria-label="Website sections">${webAvail().map(([v, l, i]) => `<button data-act="nav" data-v="${v}"${S.view === v ? ' aria-current="page"' : ''}><i class="fa-solid ${i}" aria-hidden="true"></i>${l}</button>`).join('')}</nav>`
   function shell(inner) {
-    const cur = (NAV.concat(SET).find(([v]) => v === S.view) || NAV[0])[1]
+    const cur = (NAV.concat(SET, WEB).find(([v]) => v === S.view) || NAV[0])[1]
     const mark = esc(String(D.brand || 'V').trim().charAt(0).toUpperCase())
     return `<div class="ad-app"><aside class="ad-side"><a class="ad-brand" href="../"><i>${mark}</i><span>${esc(D.brand)}<small>Admin</small></span></a>
-<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${navBtns(NAV.filter(([v]) => v === 'overview' || can(permOf(v))), '')}${S.me ? `<p class="ad-nav-h set">Settings</p>${navBtns(SET.filter(([v]) => v !== 'team' || S.me.role === 'owner'), 'set')}` : ''}</nav>
+<nav class="ad-nav" aria-label="Admin"><p class="ad-nav-h">Manage</p>${navBtns(NAV.filter(([v]) => v === 'overview' || (v === 'web' ? webAvail().length : can(permOf(v)))), '')}${S.me ? `<p class="ad-nav-h set">Settings</p>${navBtns(SET.filter(([v]) => v !== 'team' || S.me.role === 'owner'), 'set')}` : ''}</nav>
 <div class="ad-side-foot"><a href="../" target="_blank" rel="noreferrer"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>View site</a><button data-act="logout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i>Sign out</button></div></aside>
 <div class="ad-wrap"><header class="ad-top"><a class="ad-brand m" href="../"><i>${mark}</i></a><span class="ad-crumb">Dashboard / <b>${cur}</b></span><div class="ad-acts"><button class="ad-me-t" data-act="nav" data-v="account" aria-label="Your account">${avatar(S.me, 'sm')}</button><a class="ab" href="../" target="_blank" rel="noreferrer" aria-label="View site"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>View site</span></a><button class="ab" data-act="logout" aria-label="Sign out"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sign out</span></button></div></header>
 <main class="ad-main">${inner}</main></div></div>`
@@ -171,17 +179,51 @@ ${loginBody()}
     const names = tops().map((c) => c.name), cur = e.category || '', opts = ['', ...names, ...(cur && !names.includes(cur) ? [cur] : [])]
     return `<div class="ad-2">${field('Category', `<select name="category" data-catsel>${opts.map((n) => `<option value="${esc(n)}"${n === cur ? ' selected' : ''}>${n ? esc(n) : 'No category'}</option>`).join('')}</select>`, 'Add or rename categories in the Categories page.')}${field('Sub category', `<select name="subcategory">${subOpts(cur, e.subcategory || '')}</select>`)}</div>`
   }
-  const BLOCK_TYPES = [['text', 'Text'], ['list', 'Bullet list'], ['image', 'Single image'], ['images', 'Image gallery'], ['video', 'Video']]
-  const BLOCK_PRESETS = [['Research scenario', 'text', 'Research scenario'], ['Empathy mapping', 'image', 'Empathy mapping'], ['User personas', 'text', 'User personas'], ['User flow', 'image', 'User flow'], ['Competitor analysis', 'list', 'Competitor analysis'], ['Key learnings', 'list', 'Key learnings'], ['Text section', 'text', ''], ['Bullet list', 'list', ''], ['Single image', 'image', ''], ['Image gallery', 'images', ''], ['Video', 'video', '']]
+  const BLOCK_TYPES = [['text', 'Text'], ['split', 'Text with picture'], ['list', 'Bullet list'], ['cards', 'Cards (features, steps, goals)'], ['quad', 'Empathy map (4 boxes)'], ['table', 'Table (journey map, competitors)'], ['charts', 'Survey charts'], ['image', 'Single image'], ['images', 'Image gallery'], ['video', 'Video']]
+  const cardItems = (names) => names.map((title) => ({ title, text: '', image: '' }))
+  const QUAD = ['Says', 'Think', 'Does', 'Feels']
+  const mkBlock = (type, title = '', o = {}) => {
+    const b = { type, title, intro: '', text: '', images: [], video: '', items: [], side: 'right', cols: 0, style: 'plain', numbered: false, off: false, _open: true, ...o }
+    if (type === 'quad' && !(o.items || []).length) b.items = cardItems(QUAD)
+    if (type === 'cards' && !b.items.length) b.items = cardItems([''])
+    return b
+  }
+  const BLOCK_PRESETS = [['Research scenario', 'text', 'Research scenario'], ['Empathy map', 'quad', 'Empathy map', { style: 'panel' }], ['User persona', 'split', 'User persona'], ['User journey map', 'table', 'User journey map'], ['User flow', 'image', 'User flow'], ['Competitor analysis', 'table', 'Competitor analysis'], ['Survey results', 'charts', 'Survey results'], ['Key features', 'cards', 'Key features', { cols: 4 }], ['Design thinking process', 'cards', 'Design thinking process', { style: 'panel', cols: 5, items: cardItems(['Discover', 'Define', 'Ideate', 'Prototype', 'Test']) }], ['Visual screens', 'images', 'Visual screens', { cols: 4 }], ['Accessibility', 'text', 'Accessibility'], ['Lessons learned', 'text', 'Lessons learned', { style: 'panel' }], ['Conclusion', 'text', 'Conclusion', { style: 'panel' }], ['Text section', 'text', ''], ['Text with picture', 'split', ''], ['Cards', 'cards', ''], ['Table', 'table', ''], ['Bullet list', 'list', ''], ['Single image', 'image', ''], ['Image gallery', 'images', ''], ['Video', 'video', '']]
+  const TEMPLATE = [['text', 'Overview'], ['split', 'Problem statement'], ['split', 'Solutions', { side: 'left' }], ['cards', 'Target audience', { items: cardItems(['Audience one', 'Audience two']) }], ['cards', 'Design considerations', { items: cardItems(['Simplicity', 'Consistent UI']) }], ['cards', 'Key features', { cols: 4, items: cardItems(['Feature one', 'Feature two', 'Feature three', 'Feature four']) }], ['cards', 'Design thinking process', { style: 'panel', cols: 5, items: cardItems(['Discover', 'Define', 'Ideate', 'Prototype', 'Test']) }], ['table', 'Competitor analysis'], ['text', 'User research'], ['charts', 'Survey results'], ['cards', 'Problem findings', { cols: 2, items: cardItems(['Problem', 'Solution']) }], ['split', 'User persona'], ['quad', 'Empathy map', { style: 'panel' }], ['table', 'User journey map'], ['image', 'User flow'], ['images', 'Brand logo'], ['split', 'Minimum viable product', { side: 'left' }], ['images', 'Visual screens', { cols: 4 }], ['text', 'Accessibility'], ['text', 'Lessons learned', { style: 'panel' }], ['text', 'Conclusion', { style: 'panel' }]]
+  const STD_INFO = { video: ['Preview video', 'Edit it in Media above.'], case: ['The problem and the approach', 'Edit them in Case study above.'], wireframes: ['Wireframes', 'Edit them in Media above.'], mockups: ['Mockups', 'Edit them in Media above.'], process: ['Process steps', 'Edit them in Case study above.'], results: ['Results and impact', 'Edit it in Case study above.'], quote: ['Client quote', 'Edit it in Case study above.'], gallery: ['Gallery', 'Edit it in Media above.'] }
+  const STD_KEYS = ['video', 'case', 'wireframes', 'mockups', 'process', 'results', 'quote', 'gallery']
+  const normBlock = (b) => (b.type === 'std' ? { type: 'std', key: b.key, off: !!b.off } : { ...mkBlock(b.type || 'text', b.title || '', { _open: false }), ...b, items: (b.items || []).map((x) => ({ title: x.title || '', text: x.text || '', image: x.image || '' })), images: [...(b.images || [])], _open: false })
+  function layoutOf(raw) {
+    const bl = (Array.isArray(raw) ? raw : []).filter(Boolean).map(normBlock)
+    if (!bl.some((b) => b.type === 'std')) return [{ type: 'std', key: 'video', off: false }, { type: 'std', key: 'case', off: false }, ...bl, ...STD_KEYS.slice(2).map((key) => ({ type: 'std', key, off: false }))]
+    STD_KEYS.forEach((key) => { if (!bl.some((b) => b.type === 'std' && b.key === key)) bl.push({ type: 'std', key, off: false }) })
+    return bl
+  }
+  const blkSel = (i, k, opts, v) => `<select data-bf="${i}" data-k="${k}">${opts.map(([a, l]) => `<option value="${a}"${String(v) === String(a) ? ' selected' : ''}>${l}</option>`).join('')}</select>`
+  function itemsHtml(b, i, fixed) {
+    return `<div class="blk-items">${b.items.map((x, k) => `<div class="blk-item">${field(fixed ? 'Box ' + (k + 1) + ' heading' : 'Card ' + (k + 1) + ' title', `<input data-b="${i}" data-it="${k}" data-k="title" value="${esc(x.title)}" maxlength="80">`)}${field('Text', `<textarea data-b="${i}" data-it="${k}" data-k="text" rows="3">${esc(x.text)}</textarea>`, 'One point per line.')}${fixed ? '' : `<div class="ad-up"><b>Small picture or icon (optional)</b><div class="ad-prev">${x.image ? `<div class="pv ic"><img src="${esc(imgSrc(x.image))}" alt=""><button type="button" data-act="blk-item-img-rm" data-bi="${i}" data-ii="${k}" aria-label="Remove picture"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '<span class="ad-none">None</span>'}</div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> Choose picture<input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" data-up="bitem" data-bi="${i}" data-ii="${k}"></label></div><button type="button" class="ab sm dan" data-act="blk-item-del" data-bi="${i}" data-ii="${k}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Remove this card</button>`}</div>`).join('')}${fixed ? '' : `<button type="button" class="ab sm" data-act="blk-item-add" data-bi="${i}"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add a card</button>`}</div>`
+  }
   function blockHtml(b, i, n) {
-    const t = b.type || 'text', lab = { text: ['Text', 'Leave a blank line between paragraphs.'], list: ['Items', 'One item per line.'], image: ['Caption (optional)', ''], images: ['Intro text (optional)', ''], video: ['Caption (optional)', ''] }[t]
-    const ims = (b.images || []).filter(Boolean)
-    const media = t === 'image' || t === 'images'
-      ? `<div class="ad-up"><b>${t === 'image' ? 'Image' : 'Images'}</b><div class="ad-prev">${ims.length ? ims.map((u, k) => `<div class="pv"><img src="${esc(imgSrc(u))}" alt=""><button type="button" data-act="blk-img-rm" data-bi="${i}" data-i="${k}" aria-label="Remove image"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`).join('') : '<span class="ad-none">No image yet</span>'}</div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> ${t === 'image' ? 'Choose image' : 'Add images'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-up="bimg" data-bi="${i}"${t === 'images' ? ' multiple' : ''}></label></div>`
-      : t === 'video' ? `<div class="ad-up"><b>Video</b><div class="ad-prev">${b.video ? `<div class="pv wide"><video src="${esc(imgSrc(b.video))}" muted controls playsinline preload="metadata"></video><button type="button" data-act="blk-vid-rm" data-bi="${i}" aria-label="Remove video"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '<span class="ad-none">No video yet</span>'}</div><label class="ad-file"><i class="fa-solid fa-film" aria-hidden="true"></i> Choose video<input type="file" accept="video/mp4,video/webm" data-up="bvid" data-bi="${i}"></label></div>` : ''
-    return `<div class="ad-rep blk-ed"><div class="blk-top"><select data-bt="${i}" aria-label="Section type">${BLOCK_TYPES.map(([k, l]) => `<option value="${k}"${k === t ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="blk-btns"><button type="button" class="ab icon sm" data-act="blk-up" data-bi="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="ab icon sm" data-act="blk-down" data-bi="${i}" aria-label="Move down"${i === n - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button type="button" class="ab icon sm dan" data-act="blk-del" data-bi="${i}" aria-label="Delete section"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></span></div>
-${field('Heading', `<input data-b="${i}" data-k="title" value="${esc(b.title || '')}" maxlength="80">`)}
-${field(lab[0], `<textarea data-b="${i}" data-k="text" rows="${t === 'text' || t === 'list' ? 5 : 2}">${esc(b.text || '')}</textarea>`, lab[1])}${media}</div>`
+    const ctl = `<span class="blk-btns"><button type="button" class="ab icon sm" data-act="blk-up" data-bi="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button type="button" class="ab icon sm" data-act="blk-down" data-bi="${i}" aria-label="Move down"${i === n - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button type="button" class="ab icon sm" data-act="blk-off" data-bi="${i}" aria-label="${b.off ? 'Show on the page' : 'Hide from the page'}" title="${b.off ? 'Hidden. Tap to show' : 'Showing. Tap to hide'}"><i class="fa-solid ${b.off ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i></button>${b.type === 'std' ? '' : `<button type="button" class="ab icon sm dan" data-act="blk-del" data-bi="${i}" aria-label="Delete section"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>`}</span>`
+    if (b.type === 'std') { const [l, w] = STD_INFO[b.key] || [b.key, '']; return `<div class="ad-rep blk-ed std${b.off ? ' off' : ''}"><div class="blk-sum"><span class="blk-name">${l}<small>Built in${b.off ? ', hidden' : ''}. ${w}</small></span>${ctl}</div></div>` }
+    const t = b.type, ims = (b.images || []).filter(Boolean), tl = (BLOCK_TYPES.find((x) => x[0] === t) || [0, t])[1]
+    const TXT = { text: ['Text', 'Leave a blank line between paragraphs.'], list: ['Items', 'One item per line.'], split: ['Text', 'Leave a blank line between paragraphs.'], image: ['Caption (optional)', ''], images: ['Text above the pictures (optional)', ''], video: ['Caption (optional)', ''], table: ['Table rows', 'The first line is the column headings. Put | between columns, one row per line. Example:\nStage | Doing | Feeling\nBefore | Walks to the stop | Worried'], charts: ['Chart data', 'One chart per group, with a blank line between groups. First line is the question, then one answer per line with its percent after a |. Example:\nHow often do you travel?\nEvery day | 60\nOnce a week | 25\nRarely | 15'] }[t]
+    const single = t === 'image' || t === 'split' || t === 'quad'
+    const pic = (label) => `<div class="ad-up"><b>${label}</b><div class="ad-prev">${ims.length ? ims.map((u, k) => `<div class="pv"><img src="${esc(imgSrc(u))}" alt=""><button type="button" data-act="blk-img-rm" data-bi="${i}" data-i="${k}" aria-label="Remove image"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`).join('') : '<span class="ad-none">No image yet</span>'}</div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> ${single ? 'Choose image' : 'Add images'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-up="bimg" data-bi="${i}"${single ? '' : ' multiple'}></label></div>`
+    const vid = `<div class="ad-up"><b>Video</b><div class="ad-prev">${b.video ? `<div class="pv wide"><video src="${esc(imgSrc(b.video))}" muted controls playsinline preload="metadata"></video><button type="button" data-act="blk-vid-rm" data-bi="${i}" aria-label="Remove video"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>` : '<span class="ad-none">No video yet</span>'}</div><label class="ad-file"><i class="fa-solid fa-film" aria-hidden="true"></i> Choose video<input type="file" accept="video/mp4,video/webm" data-up="bvid" data-bi="${i}"></label></div>`
+    const colsSel = field('Cards or pictures per row', blkSel(i, 'cols', [[0, 'Automatic'], [2, '2'], [3, '3'], [4, '4'], [5, '5']], b.cols))
+    let extra = ''
+    if (t === 'split') extra = pic('Picture') + field('Picture position', blkSel(i, 'side', [['right', 'Right of the text'], ['left', 'Left of the text']], b.side))
+    else if (t === 'image') extra = pic('Image')
+    else if (t === 'images') extra = pic('Images') + colsSel
+    else if (t === 'video') extra = vid
+    else if (t === 'cards') extra = itemsHtml(b, i, false) + colsSel
+    else if (t === 'quad') extra = itemsHtml(b, i, true) + pic('Photo in the middle (optional)')
+    const intro = ['cards', 'quad', 'table', 'charts'].includes(t) ? field('Intro (optional)', `<textarea data-b="${i}" data-k="intro" rows="2">${esc(b.intro || '')}</textarea>`) : ''
+    const main = t === 'cards' || t === 'quad' ? '' : field(TXT[0], `<textarea data-b="${i}" data-k="text" rows="${t === 'table' || t === 'charts' ? 7 : t === 'text' || t === 'list' || t === 'split' ? 5 : 2}">${esc(b.text || '')}</textarea>`, TXT[1].replace(/\n/g, '<br>'))
+    return `<details class="ad-rep blk-ed blk-d${b.off ? ' off' : ''}" data-bd="${i}"${b._open ? ' open' : ''}><summary><span class="blk-name">${esc(b.title || 'Untitled section')}<small>${tl}${b.off ? ', hidden' : ''}</small></span>${ctl}</summary><div class="blk-body">
+${field('Heading', `<input data-b="${i}" data-k="title" value="${esc(b.title || '')}" maxlength="80">`)}${intro}${main}${extra}
+<div class="ad-2">${field('Look', blkSel(i, 'style', [['plain', 'Plain'], ['panel', 'Boxed panel']], b.style))}<label class="ad-sw blk-numsw"><input type="checkbox" data-bf="${i}" data-k="numbered"${b.numbered ? ' checked' : ''}> Show a section number (01, 02...)</label></div></div></details>`
   }
   function syncEdit() {
     const f = $('#pf'); if (!f || !S.edit) return
@@ -193,7 +235,7 @@ ${field(lab[0], `<textarea data-b="${i}" data-k="text" rows="${t === 'text' || t
   }
   const repaintKeep = () => { const y = scrollY; paint(); scrollTo(0, y) }
   function projectForm() {
-    const e = S.edit, cats = [...new Set(['Brand identity', 'Web design', 'Mobile app', 'E-commerce', 'Product design', ...S.projects.map((p) => p.category).filter(Boolean)])]
+    const e = S.edit, cats = [...new Set(['Product Design / UI/UX', 'Graphic Design', 'Brand Identity', 'Motion Design', 'Web Design', '3D Design', ...S.projects.map((p) => p.category).filter(Boolean)])]
     return `<div class="ad-bar"><h1 class="ad-h">${e.id ? 'Edit project' : 'New project'}</h1><button class="ab" data-act="cancel">Back to projects</button></div>
 <form id="pf" class="ad-form" novalidate>
 <section class="ad-sec"><h3>Basic details</h3>${field('Title', input('title', e.title, 'required maxlength="80"'))}
@@ -212,13 +254,13 @@ ${field('Client quote (optional)', area('quote', e.quote, 2, 'maxlength="300"'))
 <div class="ad-2">${field('Quote by', input('quote_name', e.quote_name, 'maxlength="60"'))}${field('Their role', input('quote_role', e.quote_role, 'maxlength="60"'))}</div>
 ${field('Case study link (optional)', input('link', e.link, 'type="url" placeholder="https://"'))}
 </section>
-<section class="ad-sec"><h3>More case study sections</h3><p class="ad-sub">Add anything else the project needs, such as a research scenario, empathy mapping, personas or competitor analysis. They show on the project page in this order, after the problem and approach.</p>
+<section class="ad-sec"><h3>Page layout and extra sections</h3><p class="ad-sub">This is the order of the project page, top to bottom. Use the arrows to move any section up or down, the eye to hide it, and Add section for anything new, such as research, empathy map, personas, journey map or survey charts. Sections with nothing filled in stay hidden on the website.</p>
+<div class="blk-add"><select id="blk-pre" aria-label="Section to add">${BLOCK_PRESETS.map(([l], i) => `<option value="${i}">${esc(l)}</option>`).join('')}</select><button type="button" class="ab" data-act="blk-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add section</button><button type="button" class="ab" data-act="blk-tpl"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Add the full case study layout</button></div>
 ${(e.blocks || []).map((b, i, a) => blockHtml(b, i, a.length)).join('')}
-<div class="blk-add"><select id="blk-pre" aria-label="Section to add">${BLOCK_PRESETS.map(([l], i) => `<option value="${i}">${esc(l)}</option>`).join('')}</select><button type="button" class="ab" data-act="blk-add"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add section</button></div>
 </section>
 <section class="ad-sec"><h3>Media</h3>${uploader('Cover image', 'prev-cover', 'cover')}<p class="ad-mut" style="margin:-.5rem 0 1.1rem">Landscape, about 4:3.</p>
 ${vuploader('Preview video (optional)', 'prev-vid', 'video')}<p class="ad-mut" style="margin:-.5rem 0 1.1rem">MP4 or WebM, under 40 MB.</p>
-<label class="ad-sw" style="margin-bottom:1.25rem"><input type="checkbox" name="thumb_video"${e.thumb_video ? ' checked' : ''}> Use this video as the project thumbnail (good for motion design). The cover image is still needed as a backup.</label>
+<label class="ad-sw" style="margin-bottom:1.25rem"><input type="checkbox" name="thumb_video"${e.thumb_video ? ' checked' : ''}> Use this video as the project thumbnail. It plays by itself on the home sliding strip and the project cards, looping the first 5 seconds (good for motion design). The cover image is still needed as a backup.</label>
 ${uploader('Wireframes (optional)', 'prev-wire', 'wireframes', true)}
 ${uploader('Mockups (optional)', 'prev-mock', 'mockups', true)}
 ${uploader('Gallery images (optional)', 'prev-gal', 'gallery', true)}
@@ -392,8 +434,8 @@ ${field('Notes (optional)', area('notes', e.notes, 3, 'maxlength="300"'))}
     const g = (k) => S.site[k] || D[k] || ''
     const so = { ...(D.socials || {}), ...(S.site.socials || {}) }, se = S.site.seo || {}
     if (!S.imgs) S.imgs = { portraitSrc: g('portraitSrc'), heroSrc: g('heroSrc') }
-    return `<div class="ad-bar"><h1 class="ad-h">About and home page</h1></div>
-<form id="af" class="ad-form" novalidate>
+    return webTabs() + `<div class="ad-bar"><h1 class="ad-h">Home and about</h1></div>
+<form id="af" class="ad-form" data-kind="about" novalidate>
 <section class="ad-sec"><h3>Profile</h3><div class="ad-2">${field('Full name', input('name', g('name')))}${field('Brand name', input('brand', g('brand')))}</div>
 <div class="ad-2">${field('Role', input('role', g('role')))}${field('Public email', input('email', g('email'), 'type="email"'))}</div>
 <div class="ad-2">${field('Location', input('location', g('location'), 'maxlength="80"'), 'Separate several places with commas and they roll one after another.')}${field('Phone (optional)', input('phone', g('phone'), 'type="tel" maxlength="30"'))}</div>
@@ -405,24 +447,46 @@ ${field('Footer text', area('heroText', g('heroText'), 3))}
 <section class="ad-sec"><h3>About page</h3>${field('About (short summary)', area('about', g('about'), 5))}
 ${field('About page story', area('aboutLong', g('aboutLong'), 10), 'Leave a blank line between paragraphs.')}
 </section>
-<section class="ad-sec"><h3>Social links</h3><p class="ad-sub">These show as icons in the footer and on the contact page. Leave a box empty to hide that icon.</p>
-${SOCIALS.map(([k, l, h]) => field(l, input('soc_' + k, so[k] || '', k === 'whatsapp' ? 'inputmode="tel" placeholder="2348012345678"' : 'placeholder="https://"'), h)).join('')}
-</section>
-<section class="ad-sec"><h3>Search engine titles and descriptions</h3><p class="ad-sub">What Google shows for each page. Leave a box empty to keep the default. Titles around 60 characters and descriptions around 155 work best.</p>
-${SEO_PAGES.map(([k, l]) => `<div class="seo-pg"><h4>${l}</h4>${field('Title', input('seo_' + k + '_title', (se[k] || {}).title || '', 'maxlength="70"'))}${field('Description', area('seo_' + k + '_description', (se[k] || {}).description || '', 2, 'maxlength="160"'))}</div>`).join('')}
-</section>
 <section class="ad-sec"><h3>Pictures</h3>${uploader('Profile photo', 'prev-portraitSrc', 'portraitSrc')}${uploader('Home page picture (the big one at the top). Uploading one replaces the background video.', 'prev-heroSrc', 'heroSrc')}
 </section>
 <div class="ad-foot"><span></span><div class="btns"><button class="ab pri" type="submit">Save changes</button></div></div></form>`
   }
-  function content() {
+  const webForm = (title, body, kind) => webTabs() + `<div class="ad-bar"><h1 class="ad-h">${title}</h1></div>\n<form id="af" class="ad-form" data-kind="${kind}" novalidate>${body}<div class="ad-foot"><span></span><div class="btns"><button class="ab pri" type="submit">Save changes</button></div></div></form>`
+  function socialsView() {
+    const so = { ...(D.socials || {}), ...(S.site.socials || {}) }
+    return webForm('Social links', `<section class="ad-sec"><h3>Social links</h3><p class="ad-sub">These show as icons in the footer and on the contact page. Leave a box empty to hide that icon.</p>
+${SOCIALS.map(([k, l, h]) => field(l, input('soc_' + k, so[k] || '', k === 'whatsapp' ? 'inputmode="tel" placeholder="2348012345678"' : 'placeholder="https://"'), h)).join('')}
+</section>`, 'socials')
+  }
+  function seoView() {
+    const se = S.site.seo || {}
+    return webForm('Search (SEO)', `<section class="ad-sec"><h3>Search engine titles and descriptions</h3><p class="ad-sub">What Google shows for each page. Leave a box empty to keep the default. Titles around 60 characters and descriptions around 155 work best.</p>
+${SEO_PAGES.map(([k, l]) => `<div class="seo-pg"><h4>${l}</h4>${field('Title', input('seo_' + k + '_title', (se[k] || {}).title || '', 'maxlength="70"'))}${field('Description', area('seo_' + k + '_description', (se[k] || {}).description || '', 2, 'maxlength="160"'))}</div>`).join('')}
+</section>`, 'seo')
+  }
+  function contactView() {
+    const g = (k) => S.site[k] || D[k] || ''
+    return webForm('Contact card', `<section class="ad-sec"><h3>The card on the home and contact pages</h3><p class="ad-sub">Change the words visitors see around the contact form. Leave a box empty to use the standard wording.</p>
+${field('Heading', input('contactTitle', g('contactTitle'), 'maxlength="90"'))}
+${field('Short line under the heading (optional)', area('contactText', S.site.contactText || '', 2, 'maxlength="200"'))}
+<div class="ad-2">${field('Name box label', input('contactName', g('contactName'), 'maxlength="40"'))}${field('Email box label', input('contactEmail', g('contactEmail'), 'maxlength="40"'))}</div>
+<div class="ad-2">${field('Message box label', input('contactMessage', g('contactMessage'), 'maxlength="40"'))}${field('Button text', input('contactButton', g('contactButton'), 'maxlength="30"'))}</div>
+${field('Message shown after sending', input('contactSuccess', g('contactSuccess'), 'maxlength="140"'))}
+</section>
+<section class="ad-sec"><h3>Contact details</h3>
+<div class="ad-2">${field('Public email', input('email', g('email'), 'type="email"'), 'This is the email shown on the site. Messages from the form arrive at the email used when the Web3Forms key was created.')}${field('Phone (optional)', input('phone', g('phone'), 'type="tel" maxlength="30"'))}</div>
+</section>`, 'contact')
+  }
+  const webView = () => (S.view === 'about' ? about() : S.view === 'socials' ? socialsView() : S.view === 'seo' ? seoView() : S.view === 'contact' ? contactView() : content(S.view))
+  function content(which) {
     if (!S.lists) {
       S.lists = {}
       for (const k of Object.keys(LISTS)) S.lists[k] = (Array.isArray(S.site[k]) ? S.site[k] : D[k] || []).map((x) => ({ ...x }))
       S.lists.tools.forEach((t) => { if (!t.logo) t.logo = autoLogo(t.name) || 'none' })
     }
     const logoSel = (l, i, v) => `<select data-l="${l}" data-i="${i}" data-k="logo"><option value="none"${v === 'none' ? ' selected' : ''}>Letters only</option><optgroup label="Tool logos">${Object.keys(LOGOS).map((k) => `<option value="${k}"${v === k ? ' selected' : ''}>${cap(k)}</option>`).join('')}</optgroup><optgroup label="Skill icons">${Object.keys(ICONS).map((k) => `<option value="${k}"${v === k ? ' selected' : ''}>${cap(k)}</option>`).join('')}</optgroup></select>`
-    return `<div class="ad-bar"><h1 class="ad-h">Content</h1></div>` + Object.entries(LISTS).map(([l, cfg], n) => `<details class="ad-det"${n === 0 ? ' open' : ''}><summary>${cfg.title}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div>${cfg.note ? `<p class="ad-mut" style="margin-bottom:1rem">${cfg.note}</p>` : ''}${S.lists[l].map((x, i) => `<div class="ad-rep">${cfg.photo ? `<div class="ad-up"><b>Client picture or logo</b><div class="ad-prev">${prev(x.photo)}</div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> Choose picture<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-up="lphoto" data-l="${l}" data-i="${i}"></label>${x.photo ? `<button class="ab sm" type="button" data-act="l-photo-rm" data-l="${l}" data-i="${i}">Remove picture</button>` : ''}</div><p class="ad-mut" style="margin:-.5rem 0 1.1rem">PNG, JPG, WebP or SVG. Square, about 800 x 800 pixels.</p>` : ''}${cfg.fields.map(([k, lab, t]) => field(lab, t === 'textarea' ? `<textarea rows="3" data-l="${l}" data-i="${i}" data-k="${k}">${esc(x[k])}</textarea>` : t === 'logo' ? logoSel(l, i, x[k] || 'none') : `<input data-l="${l}" data-i="${i}" data-k="${k}" value="${esc(x[k])}">`)).join('')}<div class="ad-repctl"><button class="ab icon sm" type="button" data-act="l-up" data-l="${l}" data-i="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" type="button" data-act="l-down" data-l="${l}" data-i="${i}" aria-label="Move down"${i === S.lists[l].length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab dan icon sm" type="button" data-act="l-del" data-l="${l}" data-i="${i}" aria-label="Remove"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></div>`).join('')}<button class="ab sm" type="button" data-act="l-add" data-l="${l}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${cfg.add}</button></div></details>`).join('') + `<div class="ad-foot"><button class="ab pri" data-act="save-content">Save content</button></div>`
+    const one = Object.entries(LISTS).filter(([l]) => l === which)
+    return webTabs() + `<div class="ad-bar"><h1 class="ad-h">${(WEB.find(([v]) => v === which) || [0, 'Content'])[1]}</h1></div>` + one.map(([l, cfg], n) => `<details class="ad-det" open><summary>${cfg.title}<i class="fa-solid fa-chevron-down" aria-hidden="true"></i></summary><div>${cfg.note ? `<p class="ad-mut" style="margin-bottom:1rem">${cfg.note}</p>` : ''}${S.lists[l].map((x, i) => `<div class="ad-rep">${cfg.photo ? `<div class="ad-up"><b>Client picture or logo</b><div class="ad-prev">${prev(x.photo)}</div><label class="ad-file"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i> Choose picture<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-up="lphoto" data-l="${l}" data-i="${i}"></label>${x.photo ? `<button class="ab sm" type="button" data-act="l-photo-rm" data-l="${l}" data-i="${i}">Remove picture</button>` : ''}</div><p class="ad-mut" style="margin:-.5rem 0 1.1rem">PNG, JPG, WebP or SVG. Square, about 800 x 800 pixels.</p>` : ''}${cfg.fields.map(([k, lab, t]) => field(lab, t === 'textarea' ? `<textarea rows="3" data-l="${l}" data-i="${i}" data-k="${k}">${esc(x[k])}</textarea>` : t === 'logo' ? logoSel(l, i, x[k] || 'none') : `<input data-l="${l}" data-i="${i}" data-k="${k}" value="${esc(x[k])}">`)).join('')}<div class="ad-repctl"><button class="ab icon sm" type="button" data-act="l-up" data-l="${l}" data-i="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" type="button" data-act="l-down" data-l="${l}" data-i="${i}" aria-label="Move down"${i === S.lists[l].length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab dan icon sm" type="button" data-act="l-del" data-l="${l}" data-i="${i}" aria-label="Remove"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></div>`).join('')}<button class="ab sm" type="button" data-act="l-add" data-l="${l}"><i class="fa-solid fa-plus" aria-hidden="true"></i> ${cfg.add}</button></div></details>`).join('') + `<div class="ad-foot"><button class="ab pri" data-act="save-content">Save content</button></div>`
   }
 
   function account() {
@@ -513,8 +577,9 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     if (S.recover) { app.innerHTML = recovery(); return }
     if (S.noAccess) { app.innerHTML = noAccess(); return }
     if (S.me && S.view !== 'overview' && S.view !== 'account' && !(S.view === 'team' ? S.me.role === 'owner' : can(permOf(S.view)))) S.view = 'overview'
+    if (S.view === 'content') S.view = 'services'
     if (S.view === 'invoice' && !S.inv) S.inv = newInv()
-    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'categories' ? categories() : S.view === 'revenue' ? revenue() : S.view === 'about' ? about() : S.view === 'content' ? content() : S.view === 'invoice' ? invoice() : S.view === 'account' ? account() : S.view === 'team' ? team() : overview()
+    const view = S.loading ? '<p class="ad-mut">Loading...</p>' : S.view === 'projects' ? projects() : S.view === 'categories' ? categories() : S.view === 'revenue' ? revenue() : inWeb() ? webView() : S.view === 'invoice' ? invoice() : S.view === 'account' ? account() : S.view === 'team' ? team() : overview()
     app.innerHTML = shell(view)
     if (S.view === 'invoice') fitInv()
     if (S.view === 'invoice' && S.fin === null && !S.finBusy && !S.loading) loadFin()
@@ -535,11 +600,12 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     try { await fn() } catch (e) { toast(msg(e), true) } finally { if (btn && btn.isConnected) btn.disabled = false }
   }
   const ACT = {
+    web: () => { if (!inWeb() || S.view === 'testimonials') { const f = webAvail()[0]; if (f) { S.webOpen = true; S.view = f[0]; S.edit = null; paint(); scrollTo(0, 0) } } else { S.webOpen = S.webOpen === undefined ? false : !S.webOpen; paint() } },
     nav: (b) => { S.view = b.dataset.v; S.edit = null; paint(); scrollTo(0, 0) },
     logout: () => sb.auth.signOut(),
     pw: (b) => { const i = b.parentElement.querySelector('input'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); b.innerHTML = `<i class="fa-regular ${show ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i>` },
-    new: () => { S.view = 'projects'; S.edit = { slug: '', title: '', category: '', summary: '', description: '', client: '', role: '', year: '', tools: [], link: '', cover_url: '', gallery: [], video_url: '', mockups: [], wireframes: [], problem: '', approach: '', results: '', process: '', quote: '', quote_name: '', quote_role: '', subcategory: '', blocks: [], featured: false, thumb_video: false, seo_title: '', seo_description: '', published: true, fresh: true }; paint(); scrollTo(0, 0) },
-    edit: (b) => { const p = S.projects.find((x) => x.id === b.dataset.id); if (p) { S.view = 'projects'; S.edit = { ...p, tools: [...(p.tools || [])], gallery: [...(p.gallery || [])], mockups: [...(p.mockups || [])], wireframes: [...(p.wireframes || [])], video_url: p.video_url || '', problem: p.problem || '', approach: p.approach || '', results: p.results || '', process: p.process || '', quote: p.quote || '', quote_name: p.quote_name || '', quote_role: p.quote_role || '', subcategory: p.subcategory || '', blocks: (Array.isArray(p.blocks) ? p.blocks : []).map((b) => ({ ...b, images: [...(b.images || [])] })), featured: !!p.featured, thumb_video: !!p.thumb_video, seo_title: p.seo_title || '', seo_description: p.seo_description || '' }; paint(); scrollTo(0, 0) } },
+    new: () => { S.view = 'projects'; S.edit = { slug: '', title: '', category: '', summary: '', description: '', client: '', role: '', year: '', tools: [], link: '', cover_url: '', gallery: [], video_url: '', mockups: [], wireframes: [], problem: '', approach: '', results: '', process: '', quote: '', quote_name: '', quote_role: '', subcategory: '', blocks: layoutOf([]), featured: false, thumb_video: false, seo_title: '', seo_description: '', published: true, fresh: true }; paint(); scrollTo(0, 0) },
+    edit: (b) => { const p = S.projects.find((x) => x.id === b.dataset.id); if (p) { S.view = 'projects'; S.edit = { ...p, tools: [...(p.tools || [])], gallery: [...(p.gallery || [])], mockups: [...(p.mockups || [])], wireframes: [...(p.wireframes || [])], video_url: p.video_url || '', problem: p.problem || '', approach: p.approach || '', results: p.results || '', process: p.process || '', quote: p.quote || '', quote_name: p.quote_name || '', quote_role: p.quote_role || '', subcategory: p.subcategory || '', blocks: layoutOf(p.blocks), featured: !!p.featured, thumb_video: !!p.thumb_video, seo_title: p.seo_title || '', seo_description: p.seo_description || '' }; paint(); scrollTo(0, 0) } },
     'inv-new': () => { S.inv = newInv(); paint() },
     'inv-add': () => { S.inv.items.push({ d: '', q: 1, r: 0 }); paint() },
     'inv-rm': (b) => { if (S.inv.items.length > 1) { S.inv.items.splice(+b.dataset.i, 1); paint() } },
@@ -596,12 +662,17 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
     },
     'rev-month': (b) => { const m = +b.dataset.m; S.rev.m = S.rev.m === m ? 'all' : m; paint() },
     cancel: () => { S.edit = null; paint() },
-    'blk-add': () => { syncEdit(); const pr = BLOCK_PRESETS[+($('#blk-pre') || {}).value || 0]; S.edit.blocks.push({ type: pr[1], title: pr[2], text: '', images: [], video: '' }); repaintKeep() },
+    'blk-add': () => { syncEdit(); const pr = BLOCK_PRESETS[+($('#blk-pre') || {}).value || 0], bl = S.edit.blocks; let at = bl.map((x, k) => (x.type !== 'std' ? k : -1)).filter((k) => k >= 0).pop(); at = at === undefined ? bl.findIndex((x) => x.type === 'std' && x.key === 'case') : at; bl.splice(at + 1, 0, mkBlock(pr[1], pr[2], pr[3] || {})); repaintKeep() },
+    'blk-tpl': () => { syncEdit(); const bl = S.edit.blocks; if (bl.some((x) => x.type !== 'std') && !confirm('This adds about 20 empty sections after your current ones. Sections you leave empty stay hidden. Continue?')) return; const at = bl.findIndex((x) => x.type === 'std' && x.key === 'case'); bl.splice(at + 1, 0, ...TEMPLATE.map(([t, ti, o]) => mkBlock(t, ti, { numbered: true, _open: false, ...(o || {}) }))); repaintKeep(); toast('Layout added. Open a section to fill it in.') },
     'blk-up': (b) => { syncEdit(); const a = S.edit.blocks, i = +b.dataset.bi; if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; repaintKeep() } },
     'blk-down': (b) => { syncEdit(); const a = S.edit.blocks, i = +b.dataset.bi; if (i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; repaintKeep() } },
+    'blk-off': (b) => { syncEdit(); const x = S.edit.blocks[+b.dataset.bi]; x.off = !x.off; repaintKeep() },
     'blk-del': (b) => { syncEdit(); if (!confirm('Delete this section?')) return; S.edit.blocks.splice(+b.dataset.bi, 1); repaintKeep() },
     'blk-img-rm': (b) => { syncEdit(); S.edit.blocks[+b.dataset.bi].images.splice(+b.dataset.i, 1); repaintKeep() },
     'blk-vid-rm': (b) => { syncEdit(); S.edit.blocks[+b.dataset.bi].video = ''; repaintKeep() },
+    'blk-item-add': (b) => { syncEdit(); S.edit.blocks[+b.dataset.bi].items.push({ title: '', text: '', image: '' }); repaintKeep() },
+    'blk-item-del': (b) => { syncEdit(); const it = S.edit.blocks[+b.dataset.bi].items; if (it.length > 1) it.splice(+b.dataset.ii, 1); else it[0] = { title: '', text: '', image: '' }; repaintKeep() },
+    'blk-item-img-rm': (b) => { syncEdit(); S.edit.blocks[+b.dataset.bi].items[+b.dataset.ii].image = ''; repaintKeep() },
     feat: (b) => {
       const p = S.projects.find((x) => x.id === b.dataset.id); if (!p) return
       return withBusy(b, async () => { const r = await sb.from('projects').update({ featured: !p.featured }).eq('id', p.id); if (r.error) throw r.error; await loadProjects(); paint(); toast(p.featured ? 'Removed from the home page' : 'Featured on the home page') })
@@ -655,7 +726,7 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
       await loadProjects(); paint(); toast('Projects imported')
     }),
     'l-add': (b) => { const l = b.dataset.l; S.lists[l].push(LISTS[l].blank()); paint() },
-    'l-photo-rm': (b) => { S.lists[b.dataset.l][+b.dataset.i].photo = ''; paint(); document.querySelectorAll('.ad-det')[3]?.setAttribute('open', '') },
+    'l-photo-rm': (b) => { S.lists[b.dataset.l][+b.dataset.i].photo = ''; paint() },
     'l-del': (b) => { S.lists[b.dataset.l].splice(+b.dataset.i, 1); paint() },
     'l-up': (b) => lmove(b, -1), 'l-down': (b) => lmove(b, 1),
     'save-content': (b) => withBusy(b, async () => {
@@ -717,7 +788,8 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
     try {
       if (t === 'avatar') { const url = await upload(files[0], 'avatars', 480); await saveProfile($('#mf')?.elements.name.value.trim() || S.me.name || '', url); paint(); toast('Photo saved'); return }
       if (t === 'lphoto') { const row = S.lists[inp.dataset.l][+inp.dataset.i]; row.photo = await upload(files[0], 'clients'); box.querySelector('.ad-prev').innerHTML = prev(row.photo) }
-      else if (t === 'bimg') { syncEdit(); const b = S.edit.blocks[+inp.dataset.bi], urls = []; for (const f of files) urls.push(await upload(f, 'projects')); b.images = b.type === 'image' ? [urls[0]] : [...(b.images || []), ...urls]; repaintKeep(); return }
+      else if (t === 'bimg') { syncEdit(); const b = S.edit.blocks[+inp.dataset.bi], urls = []; for (const f of files) urls.push(await upload(f, 'projects')); b.images = ['image', 'split', 'quad'].includes(b.type) ? [urls[0]] : [...(b.images || []), ...urls]; repaintKeep(); return }
+      else if (t === 'bitem') { syncEdit(); S.edit.blocks[+inp.dataset.bi].items[+inp.dataset.ii].image = await upload(files[0], 'projects'); repaintKeep(); return }
       else if (t === 'bvid') { const f = files[0]; if (!/^video\/(mp4|webm)$/.test(f.type)) throw new Error('Choose an MP4 or WebM video.'); if (f.size > 40 * 1024 * 1024) throw new Error('That video is over 40 MB. Compress it first.'); syncEdit(); S.edit.blocks[+inp.dataset.bi].video = await upload(f, 'video'); repaintKeep(); return }
       else if (t === 'cover') { S.edit.cover_url = await upload(files[0], 'projects'); setCover() }
       else if (t === 'video') { const f = files[0]; if (!/^video\/(mp4|webm)$/.test(f.type)) throw new Error('Choose an MP4 or WebM video.'); if (f.size > 40 * 1024 * 1024) throw new Error('That video is over 40 MB. Compress it first.'); S.edit.video_url = await upload(f, 'video'); setVideo() }
@@ -730,7 +802,8 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
   }
 
   addEventListener('resize', () => { if (S.view === 'invoice') fitInv() })
-  app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b) })
+  app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && b.closest('summary')) e.preventDefault(); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b) })
+  app.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.bd !== undefined && S.edit && S.edit.blocks[+d.dataset.bd]) S.edit.blocks[+d.dataset.bd]._open = d.open }, true)
   function setInv(t) {
     const p = t.dataset.inv.split('.'), last = p.pop(); let o = S.inv
     for (const k of p) o = o[k]
@@ -747,6 +820,7 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
     }
     const t = e.target
     if (t.matches('input[type=file]')) return onFile(t)
+    if (t.dataset.bf !== undefined && S.edit) { const b = S.edit.blocks[+t.dataset.bf]; if (b) b[t.dataset.k] = t.type === 'checkbox' ? t.checked : t.dataset.k === 'cols' ? +t.value : t.value; return }
     if (t.dataset.bt !== undefined) { syncEdit(); const b = S.edit.blocks[+t.dataset.bt]; b.type = t.value; if (t.value === 'image') b.images = (b.images || []).slice(0, 1); repaintKeep(); return }
     if (t.dataset.catsel !== undefined) { const sub = t.form.elements.subcategory; if (sub) sub.innerHTML = subOpts(t.value, ''); return }
     if (t.dataset.move) {
@@ -764,7 +838,7 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
   app.addEventListener('input', (e) => {
     const t = e.target
     if (t.dataset.inv) { setInv(t); return }
-    if (t.dataset.b !== undefined && S.edit) { const b = S.edit.blocks[+t.dataset.b]; if (b) b[t.dataset.k] = t.value }
+    if (t.dataset.b !== undefined && S.edit) { const b = S.edit.blocks[+t.dataset.b]; if (b) { if (t.dataset.it !== undefined) b.items[+t.dataset.it][t.dataset.k] = t.value; else b[t.dataset.k] = t.value } }
     if (t.dataset.l) {
       const row = S.lists[t.dataset.l][+t.dataset.i]; row[t.dataset.k] = t.value
       if (t.dataset.l === 'tools' && t.dataset.k === 'name' && (!row.logo || row.logo === 'none') && autoLogo(t.value)) { row.logo = autoLogo(t.value); const sel = t.closest('.ad-rep').querySelector('select'); if (sel) sel.value = row.logo }
@@ -825,7 +899,7 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
   }
   async function saveProject(f) {
     const v = (n) => f.elements[n].value.trim(), e = S.edit
-    const row = { title: v('title'), slug: slugify(v('slug') || v('title')), category: v('category'), summary: v('summary'), description: v('description'), client: v('client'), role: v('role'), year: v('year'), tools: v('tools').split(',').map((s) => s.trim()).filter(Boolean), link: v('link'), cover_url: e.cover_url || '', gallery: e.gallery, video_url: e.video_url || '', mockups: e.mockups || [], wireframes: e.wireframes || [], problem: v('problem'), approach: v('approach'), process: v('process'), results: v('results'), quote: v('quote'), quote_name: v('quote_name'), quote_role: v('quote_role'), subcategory: f.elements.subcategory ? v('subcategory') : '', featured: f.elements.featured.checked, thumb_video: f.elements.thumb_video.checked, blocks: (e.blocks || []).map((b) => ({ type: b.type || 'text', title: (b.title || '').trim(), text: (b.text || '').trim(), images: (b.images || []).filter(Boolean), video: b.video || '' })).filter((b) => b.title || b.text || b.images.length || b.video), seo_title: v('seo_title'), seo_description: v('seo_description'), published: f.elements.published.checked, updated_at: new Date().toISOString() }
+    const row = { title: v('title'), slug: slugify(v('slug') || v('title')), category: v('category'), summary: v('summary'), description: v('description'), client: v('client'), role: v('role'), year: v('year'), tools: v('tools').split(',').map((s) => s.trim()).filter(Boolean), link: v('link'), cover_url: e.cover_url || '', gallery: e.gallery, video_url: e.video_url || '', mockups: e.mockups || [], wireframes: e.wireframes || [], problem: v('problem'), approach: v('approach'), process: v('process'), results: v('results'), quote: v('quote'), quote_name: v('quote_name'), quote_role: v('quote_role'), subcategory: f.elements.subcategory ? v('subcategory') : '', featured: f.elements.featured.checked, thumb_video: f.elements.thumb_video.checked, blocks: (e.blocks || []).map((b) => (b.type === 'std' ? { type: 'std', key: b.key, off: !!b.off } : { type: b.type || 'text', title: (b.title || '').trim(), intro: (b.intro || '').trim(), text: (b.text || '').trim(), images: (b.images || []).filter(Boolean), video: b.video || '', items: (b.items || []).map((x) => ({ title: (x.title || '').trim(), text: (x.text || '').trim(), image: x.image || '' })).filter((x) => x.title || x.text || x.image), side: b.side === 'left' ? 'left' : 'right', cols: +b.cols || 0, style: b.style === 'panel' ? 'panel' : 'plain', numbered: !!b.numbered, off: !!b.off })).filter((b) => b.type === 'std' || b.title || b.intro || b.text || b.images.length || b.video || b.items.length), seo_title: v('seo_title'), seo_description: v('seo_description'), published: f.elements.published.checked, updated_at: new Date().toISOString() }
     if (!row.title) throw new Error('Add a title.')
     if (!row.slug) throw new Error('Add a page address.')
     if (!row.cover_url) throw new Error('Add a cover image.')
@@ -838,11 +912,11 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
     await loadProjects(); S.edit = null; paint(); scrollTo(0, 0); toast('Project saved')
   }
   async function saveAbout(f) {
-    const v = (n) => f.elements[n].value.trim(), patch = {}
-    ;['name', 'brand', 'role', 'roles', 'location', 'phone', 'email', 'heroTitle', 'heroText', 'about', 'aboutLong'].forEach((k) => (patch[k] = v(k)))
-    patch.socials = {}; SOCIALS.forEach(([k]) => { patch.socials[k] = cleanSoc(k, f.elements['soc_' + k].value) })
-    patch.seo = {}; SEO_PAGES.forEach(([k]) => { const t = f.elements['seo_' + k + '_title'].value.trim(), d = f.elements['seo_' + k + '_description'].value.trim(); if (t || d) patch.seo[k] = { title: t, description: d } })
-    Object.assign(patch, S.imgs)
+    const el = f.elements, patch = {}
+    ;['name', 'brand', 'role', 'roles', 'location', 'phone', 'email', 'heroTitle', 'heroText', 'about', 'aboutLong', 'contactTitle', 'contactText', 'contactName', 'contactEmail', 'contactMessage', 'contactButton', 'contactSuccess'].forEach((k) => { if (el[k]) patch[k] = el[k].value.trim() })
+    if (el.soc_behance) { patch.socials = {}; SOCIALS.forEach(([k]) => { patch.socials[k] = cleanSoc(k, el['soc_' + k].value) }) }
+    if (el.seo_home_title) { patch.seo = {}; SEO_PAGES.forEach(([k]) => { const t = el['seo_' + k + '_title'].value.trim(), d = el['seo_' + k + '_description'].value.trim(); if (t || d) patch.seo[k] = { title: t, description: d } }) }
+    if (f.dataset.kind === 'about' && S.imgs) Object.assign(patch, S.imgs)
     await saveSite(patch); toast('Saved. The website now shows your changes.')
   }
 

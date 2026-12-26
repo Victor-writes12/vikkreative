@@ -52,15 +52,15 @@ const KIND = {
   },
 }
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-const p = (title, category, file) => {
-  const k = KIND[category]
+const p = (title, category, file, kind) => {
+  const k = KIND[kind || category]
   return { slug: slug(title), title, category, src: `images/${file}.webp`, summary: k.summary, description: k.body, client: '', role: 'Designer', year: '', deliveryTime: k.time, tools: k.tools, link: '', gallery: [] }
 }
 window.SITE = {
   name: 'Victor Ibrahim',
   brand: 'VikKreative',
   role: 'Creative Product & Visual Designer',
-  roles: 'UI/UX Designer, Graphic Designer, Motion Designer',
+  roles: 'Product Design, Brand Identity, Motion, 3D',
   location: 'Lagos, Abuja, Remote',
   phone: '',
   heroTitle: 'Product and visual designer creating brand identities, websites and apps that help businesses look credible and grow.',
@@ -70,9 +70,19 @@ window.SITE = {
   contactSrc: 'images/contact.webp',
   portraitSrc: 'images/portrait.webp',
   email: 'ibrahimvictor2001@gmail.com',
+  contactTitle: 'Got a project in mind? Let\u2019s talk.',
+  contactText: '',
+  contactName: 'Name',
+  contactEmail: 'Email',
+  contactMessage: 'Project details',
+  contactButton: 'Send message',
+  contactSuccess: 'Message sent. Expect a reply by email.',
   socials: { behance: '', linkedin: '', instagram: '', twitter: '', whatsapp: '' },
   seo: {},
-  cats: [],
+  cats: [
+    { id: 'c1', name: 'Product Design / UI/UX', parent_id: null }, { id: 'c2', name: 'Graphic Design', parent_id: null }, { id: 'c3', name: 'Brand Identity', parent_id: null },
+    { id: 'c4', name: 'Motion Design', parent_id: null }, { id: 'c5', name: 'Web Design', parent_id: null }, { id: 'c6', name: '3D Design', parent_id: null },
+  ],
   about: 'I am a product and visual designer with several years of experience shipping fintech, entertainment, e-commerce and brand identity work. I care about clear structure, fast interfaces and details that make a first-time visitor feel safe.',
   aboutLong: 'I started designing because I wanted software that feels obvious to use. Since then I have worked on fintech wallets, entertainment apps, e-commerce stores and brand identities for businesses at different stages.\n\nI work closely with founders and developers, so what I design is something a team can actually build and ship. Replace this text with your own story in the admin.',
   process: [
@@ -84,8 +94,11 @@ window.SITE = {
   testimonials: [],
   services: [
     { title: 'Product design', text: 'Research, flows, wireframes and polished UI for mobile and web apps, with working prototypes.' },
+    { title: 'Graphic design', text: 'Posters, social media graphics and print pieces with a clear message and a consistent look.' },
     { title: 'Brand identity', text: 'Logos, colour, type and guidelines that stay consistent from a business card to a billboard.' },
     { title: 'Web design', text: 'Landing pages and e-commerce sites built around one goal: turning visitors into customers.' },
+    { title: 'Motion design', text: 'Short animations and motion graphics that bring a brand or product to life.' },
+    { title: '3D design', text: '3D visuals and product renders that give your work depth and polish.' },
   ],
   tools: [
     { name: 'Photoshop', logo: 'photoshop' }, { name: 'After Effects', logo: 'aftereffects' }, { name: 'Figma', logo: 'figma' },
@@ -95,9 +108,9 @@ window.SITE = {
     { name: 'Logo & Branding', logo: 'branding' }, { name: '3D Design', logo: 'design3d' },
   ],
   projects: [
-    p('Jovine Touch', 'Brand identity', 'jovine'), p('Kablux', 'Web design', 'kablux'),
-    p('Jollof Game', 'Mobile app', 'jollof'), p('Hennessy Store', 'E-commerce', 'hennessy'),
-    p('Grandeur Structures', 'Brand identity', 'grandeur'), p('Crypto Wallet', 'Product design', 'wallet'),
-    p('iOS Watch', 'Web design', 'watch'), p('Ajosepo Movie App', 'Product design', 'movie'),
+    p('Jovine Touch', 'Brand Identity', 'jovine', 'Brand identity'), p('Kablux', 'Web Design', 'kablux', 'Web design'),
+    p('Jollof Game', 'Product Design / UI/UX', 'jollof', 'Mobile app'), p('Hennessy Store', 'Web Design', 'hennessy', 'E-commerce'),
+    p('Grandeur Structures', 'Brand Identity', 'grandeur', 'Brand identity'), p('Crypto Wallet', 'Product Design / UI/UX', 'wallet', 'Product design'),
+    p('iOS Watch', 'Web Design', 'watch', 'Web design'), p('Ajosepo Movie App', 'Product Design / UI/UX', 'movie', 'Product design'),
   ],
 }
