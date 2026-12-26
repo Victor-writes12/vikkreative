@@ -418,7 +418,8 @@
     const ctx = g.context(() => {
       if ($('#home')) {
         g.fromTo('.hero-card img, .hero-card video', { yPercent: -4 }, { yPercent: 6, ease: 'none', scrollTrigger: { trigger: '#home', start: 'top top', end: 'bottom top', scrub: true } })
-        g.to('#home', { scale: 0.93, opacity: 0.3, transformOrigin: '50% 100%', ease: 'none', scrollTrigger: { trigger: '.cover', start: 'top 95%', end: 'top 5%', scrub: true } })
+        g.to('#home', { scale: 0.96, transformOrigin: '50% 100%', ease: 'none', scrollTrigger: { trigger: '.cover', start: 'top 95%', end: 'top 5%', scrub: true } })
+        g.to('.hero-card', { opacity: 0.45, ease: 'none', scrollTrigger: { trigger: '.cover', start: 'top 95%', end: 'top 5%', scrub: true } })
       }
 
       const rv = g.utils.toArray('[data-rv]')
