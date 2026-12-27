@@ -18,7 +18,7 @@
     $$('[data-soc]').forEach((e) => {
       const lab = e.dataset.soc === 'labels'
       e.hidden = !on.length
-      e.innerHTML = on.map(([k, n, ic]) => `<a href="${esc(socUrl(k, String(s[k]).trim()))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(n)}" title="${esc(n)}"><i class="${ic}" aria-hidden="true"></i>${lab ? `<span>${esc(n)}</span>` : ''}</a>`).join('')
+      e.innerHTML = on.map(([k, n, ic], i) => `<a style="--i:${i}" href="${esc(socUrl(k, String(s[k]).trim()))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(n)}" title="${esc(n)}"><i class="${ic}" aria-hidden="true"></i>${lab ? `<span>${esc(n)}</span>` : ''}</a>`).join('')
     })
   }
   const PAGE = document.body.dataset.page || ''
@@ -209,7 +209,7 @@
   function bhas(b) {
     const t = b.type || 'text'
     if (t === 'cards' || t === 'quad') return (b.items || []).some((x) => x && (x.text || x.image))
-    if (t === 'images' || t === 'image' || t === 'split') return bimgs(b).length > 0 || !!b.text
+    if (t === 'images' || t === 'image' || t === 'split' || t === 'screens') return bimgs(b).length > 0 || !!b.text
     if (t === 'video') return !!b.video
     return !!String(b.text || '').trim()
   }
@@ -223,6 +223,11 @@
     else if (t === 'image') body = im[0] ? `<figure class="blk-fig"><img src="${esc(im[0])}" alt="${alt}" loading="lazy">${b.text ? `<figcaption>${esc(b.text)}</figcaption>` : ''}</figure>` : ''
     else if (t === 'images') body = P(b.text) + `<div class="blk-grid"${cols}>${im.map((u) => `<img src="${esc(u)}" alt="${alt}" loading="lazy">`).join('')}</div>`
     else if (t === 'video') body = (b.video ? `<video class="blk-vid" src="${esc(b.video)}" controls muted loop playsinline preload="metadata"></video>` : '') + P(b.text)
+    else if (t === 'screens') {
+      const dk = (b.images || [])[0], ph = (b.images || [])[1]
+      const dev = dk || ph ? `<div class="blk-dev${dk && ph ? '' : ' one'}">${dk ? `<div class="dev-lap"><div class="dev-scr"><img src="${esc(dk)}" alt="${alt} on desktop" loading="lazy"></div><i class="dev-base" aria-hidden="true"></i></div>` : ''}${ph ? `<div class="dev-ph"><div class="dev-scr"><img src="${esc(ph)}" alt="${alt} on phone" loading="lazy"></div></div>` : ''}</div>` : ''
+      return `<div class="blk-split${b.side === 'left' ? ' left' : ''}"><div class="blk-split-t">${title}${P(b.text)}</div>${dev}</div>`
+    }
     else if (t === 'split') return `<div class="blk-split${b.side === 'left' ? ' left' : ''}"><div class="blk-split-t">${title}${P(b.text)}</div>${im[0] ? `<figure class="blk-fig"><img src="${esc(im[0])}" alt="${alt}" loading="lazy"></figure>` : ''}</div>`
     else if (t === 'cards') body = intro + `<div class="blk-cards"${cols}>${(b.items || []).filter((x) => x && (x.text || x.image)).map((x) => `<div class="blk-card">${x.image ? `<img class="blk-ic" src="${esc(x.image)}" alt="" loading="lazy">` : ''}${x.title ? `<h3>${esc(x.title)}</h3>` : ''}${bullets(x.text)}</div>`).join('')}</div>`
     else if (t === 'quad') {
