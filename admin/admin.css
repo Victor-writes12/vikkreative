@@ -354,3 +354,9 @@ body.ad{background:var(--bg);color:var(--fg)}
 .web-tabs button[aria-current=page]{background:#101218;border-color:#101218;color:#fff}
 .web-tabs button i{font-size:.85rem}
 @media(max-width:900px){.ad-subnav{display:none}.ad-nav button.grp .car{display:none}}
+
+.ad-bar-act{display:flex;gap:.6rem;flex-wrap:wrap}
+.ad-hint{margin:-.3rem 0 .8rem}
+.ad-item[draggable=true]{cursor:grab}
+.ad-item.drag{opacity:.45}
+.ad-item.over{box-shadow:inset 0 3px 0 var(--ac,#e3342f);background:#fff7f6}

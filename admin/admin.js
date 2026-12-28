@@ -166,9 +166,9 @@ ${loginBody()}
   function projects() {
     if (S.edit) return projectForm()
     const list = S.projects.length
-      ? `<ul class="ad-list">${S.projects.map((p, i) => `<li class="ad-item"><img class="ad-th" src="${esc(imgSrc(p.cover_url))}" alt=""><div class="ad-meta"><b>${esc(p.title)}</b><span>${esc(catLine(p))}</span>${p.published ? '<em class="badge ok">Live</em>' : '<em class="badge">Draft</em>'}</div><div class="ad-ctl"><button class="ab icon sm${p.featured ? ' on' : ''}" data-act="feat" data-id="${esc(p.id)}" aria-pressed="${!!p.featured}" aria-label="${p.featured ? 'Remove from the home page' : 'Feature on the home page'}" title="${p.featured ? 'Featured on the home page' : 'Feature on the home page'}"><i class="fa-${p.featured ? 'solid' : 'regular'} fa-star" aria-hidden="true"></i></button><button class="ab icon sm" data-act="up" data-i="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" data-act="down" data-i="${i}" aria-label="Move down"${i === S.projects.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab sm" data-act="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button><button class="ab dan icon sm" data-act="del" data-id="${esc(p.id)}" aria-label="Delete ${esc(p.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></li>`).join('')}</ul>`
+      ? `<ul class="ad-list">${S.projects.map((p, i) => `<li class="ad-item" draggable="true" data-pi="${i}"><img class="ad-th" draggable="false" src="${esc(imgSrc(p.cover_url))}" alt=""><div class="ad-meta"><b>${esc(p.title)}</b><span>${esc(catLine(p))}</span>${p.published ? '<em class="badge ok">Live</em>' : '<em class="badge">Draft</em>'}</div><div class="ad-ctl"><button class="ab icon sm${p.featured ? ' on' : ''}" data-act="feat" data-id="${esc(p.id)}" aria-pressed="${!!p.featured}" aria-label="${p.featured ? 'Remove from the home page' : 'Feature on the home page'}" title="${p.featured ? 'Featured on the home page' : 'Feature on the home page'}"><i class="fa-${p.featured ? 'solid' : 'regular'} fa-star" aria-hidden="true"></i></button><button class="ab icon sm" data-act="top" data-i="${i}" aria-label="Move to the top" title="Move to the top"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-angles-up" aria-hidden="true"></i></button><button class="ab icon sm" data-act="up" data-i="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button><button class="ab icon sm" data-act="down" data-i="${i}" aria-label="Move down"${i === S.projects.length - 1 ? ' disabled' : ''}><i class="fa-solid fa-arrow-down" aria-hidden="true"></i></button><button class="ab sm" data-act="edit" data-id="${esc(p.id)}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Edit</button><button class="ab dan icon sm" data-act="del" data-id="${esc(p.id)}" aria-label="Delete ${esc(p.title)}"><i class="fa-solid fa-trash" aria-hidden="true"></i></button></div></li>`).join('')}</ul>`
       : `<div class="ad-empty"><p class="ad-mut">No projects in the database yet. The website is currently showing the ${D.projects.length} starter projects from js/content.js.</p><button class="ab pri" data-act="import">Import the ${D.projects.length} current projects</button><button class="ab" data-act="new">Add a new project instead</button></div>`
-    return `<div class="ad-bar"><h1 class="ad-h">Projects</h1><button class="ab pri" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add project</button></div>${list}`
+    return `<div class="ad-bar"><h1 class="ad-h">Projects</h1><span class="ad-bar-act"><button class="ab" data-act="shuffle"><i class="fa-solid fa-shuffle" aria-hidden="true"></i> Shuffle</button><button class="ab pri" data-act="new"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add project</button></span></div>${S.projects.length > 1 ? '<p class="ad-sub ad-hint">Drag a project up or down to reorder it, or use the arrows. The first project shows first on the website.</p>' : ''}${list}`
   }
   const subOpts = (cat, cur) => {
     const c = tops().find((x) => x.name === cat), names = c ? subsOf(c.id).map((x) => x.name) : []
@@ -725,6 +725,12 @@ ${field('Role', `<select name="role" data-tm="role"><option value="admin"${own ?
       return withBusy(b, async () => { const r = await sb.from('projects').delete().eq('id', p.id); if (r.error) throw r.error; await loadProjects(); paint(); toast('Project deleted') })
     },
     up: (b) => move(+b.dataset.i, -1), down: (b) => move(+b.dataset.i, 1),
+    top: (b) => { const a = S.projects, i = +b.dataset.i; if (i <= 0) return; a.unshift(a.splice(i, 1)[0]); return saveOrder().then(() => toast('Moved to the top')) },
+    shuffle: () => {
+      if (S.projects.length < 2 || !confirm('Shuffle the order of all projects at random? You can move any project back afterwards.')) return
+      const a = S.projects; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]] }
+      return saveOrder().then(() => toast('Projects shuffled'))
+    },
     import: (b) => withBusy(b, async () => {
       const rows = D.projects.map((p, i) => ({ slug: p.slug, title: p.title, category: p.category, summary: p.summary, description: p.description, client: p.client, role: p.role, year: p.year, tools: p.tools, link: p.link, cover_url: p.src, gallery: p.gallery, sort_order: i + 1, published: true }))
       const r = await sb.from('projects').insert(rows); if (r.error) throw r.error
@@ -773,7 +779,10 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
     const a = S.projects, j = i + d
     if (j < 0 || j >= a.length) return
     ;[a[i], a[j]] = [a[j], a[i]]
-    const changed = []
+    return saveOrder()
+  }
+  async function saveOrder() {
+    const a = S.projects, changed = []
     a.forEach((p, n) => { if (p.sort_order !== n + 1) { p.sort_order = n + 1; changed.push(p) } })
     paint()
     try {
@@ -809,6 +818,16 @@ ${mine.length ? `<p class="cat-lab">Projects</p><ul class="cat-pl">${mine.map(pr
 
   addEventListener('resize', () => { if (S.view === 'invoice') fitInv() })
   app.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && b.closest('summary')) e.preventDefault(); if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b) })
+  let dragI = null
+  app.addEventListener('dragstart', (e) => { const li = e.target.closest && e.target.closest('li[data-pi]'); if (!li) return; dragI = +li.dataset.pi; li.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(dragI)) } catch (x) {} })
+  app.addEventListener('dragend', () => { dragI = null; app.querySelectorAll('li[data-pi]').forEach((l) => l.classList.remove('drag', 'over')) })
+  app.addEventListener('dragover', (e) => { const li = e.target.closest && e.target.closest('li[data-pi]'); if (!li || dragI === null) return; e.preventDefault(); app.querySelectorAll('li.over').forEach((l) => l !== li && l.classList.remove('over')); li.classList.add('over') })
+  app.addEventListener('drop', (e) => {
+    const li = e.target.closest && e.target.closest('li[data-pi]'); if (!li || dragI === null) return
+    e.preventDefault(); const to = +li.dataset.pi, from = dragI; dragI = null
+    if (from === to) return paint()
+    const a = S.projects; a.splice(to, 0, a.splice(from, 1)[0]); saveOrder().then(() => toast('Order saved'))
+  })
   app.addEventListener('toggle', (e) => { const d = e.target; if (d.dataset && d.dataset.bd !== undefined && S.edit && S.edit.blocks[+d.dataset.bd]) S.edit.blocks[+d.dataset.bd]._open = d.open }, true)
   function setInv(t) {
     const p = t.dataset.inv.split('.'), last = p.pop(); let o = S.inv
