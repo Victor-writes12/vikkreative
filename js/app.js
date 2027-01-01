@@ -109,7 +109,7 @@
     }, 2400)
   }
 
-  const zcard = (p, rv = true, n = 0) => `<a class="zc"${rv ? ' data-rv' : ` style="--i:${Math.min(n, 8)}"`} href="project?p=${encodeURIComponent(p.slug)}"><div class="zc-in"><div class="pills">${plabel(p)}</div><h3>${esc(p.title)}</h3>${p.summary ? `<p class="zc-sum">${esc(p.summary)}</p>` : ''}${p.thumbVideo && p.video ? `<div class="zc-img"><video data-thumb src="${esc(p.video)}"${p.src ? ` poster="${esc(p.src)}"` : ''} muted loop playsinline preload="metadata" aria-label="${esc(p.title)}"></video></div>` : p.src ? `<div class="zc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy" style="view-transition-name:${vt(p.slug)}"></div>` : ''}</div></a>`
+  const zcard = (p, rv = true, n = 0) => `<a class="zc"${rv ? ' data-rv' : ` style="--i:${Math.min(n, 8)}"`} href="project?p=${encodeURIComponent(p.slug)}"><div class="zc-in"><div class="pills">${plabel(p)}</div><h3>${esc(p.title)}</h3>${p.summary ? `<p class="zc-sum">${esc(p.summary)}</p>` : ''}${p.thumbVideo && p.clip ? `<div class="zc-img"><video data-thumb src="${esc(p.clip)}"${p.src ? ` poster="${esc(p.src)}"` : ''} muted loop playsinline preload="metadata" aria-label="${esc(p.title)}"></video></div>` : p.src ? `<div class="zc-img"><img src="${esc(p.src)}" alt="${esc(p.title)}" width="808" height="632" loading="lazy" style="view-transition-name:${vt(p.slug)}"></div>` : ''}</div></a>`
 
   function workFilter(projects, d) {
     const chips = $('#chips'), schips = $('#subchips'), out = $('#work-list')
@@ -153,7 +153,7 @@
     if (!items.length) return
     let base = items
     while (base.length < 8) base = base.concat(items)
-    const one = (p) => `<a href="project?p=${encodeURIComponent(p.slug)}" tabindex="-1" aria-label="${esc(p.title)}">${p.thumbVideo && p.video ? `<video data-thumb src="${esc(p.video)}" poster="${esc(p.src)}" muted loop playsinline preload="metadata" aria-hidden="true"></video>` : `<img src="${esc(p.src)}" alt="" width="808" height="632" decoding="async">`}<span class="tip"><b>${esc(p.title)}</b><span class="pills">${pills(p.category)}</span></span></a>`
+    const one = (p) => `<a href="project?p=${encodeURIComponent(p.slug)}" tabindex="-1" aria-label="${esc(p.title)}">${p.thumbVideo && p.clip ? `<video data-thumb src="${esc(p.clip)}" poster="${esc(p.src)}" muted loop playsinline preload="metadata" aria-hidden="true"></video>` : `<img src="${esc(p.src)}" alt="" width="808" height="632" decoding="async">`}<span class="tip"><b>${esc(p.title)}</b><span class="pills">${pills(p.category)}</span></span></a>`
     const row = (arr) => { const h = arr.map(one).join(''); return h + h.replace(/<a /g, '<a aria-hidden="true" ') }
     const half = Math.floor(base.length / 2)
     a.innerHTML = row(base); b.innerHTML = row(base.slice(half).concat(base.slice(0, half)))
@@ -278,11 +278,19 @@
     const facts = [['Client', p.client], ['Role', p.role], ['Year', p.year]].filter((f) => f[1])
     set('#p-facts', facts.map(([k, v, hl]) => `<div class="fact${hl ? ' hl' : ''}"><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join(''))
     $('#p-facts').hidden = !facts.length
-    const cover = $('#p-cover')
-    if (p.src) { cover.src = p.src; cover.alt = p.title; cover.style.viewTransitionName = vt(p.slug) }
-    cover.parentElement.hidden = !p.src
-    const cv = $('#p-cover-vid'), useVid = !!(p.thumbVideo && p.video)
-    if (cv) { cv.hidden = !useVid; cover.hidden = useVid; if (useVid) { cv.src = p.video; cv.poster = p.src || ''; cover.parentElement.hidden = false; cv.play().catch(() => {}) } }
+    const cover = $('#p-cover'), cv = $('#p-cover-vid'), wi = $('#p-wrap-img'), vw = $('#p-video-wrap'), vd = $('#p-video')
+    const img = p.preview || p.src, hasVid = !!p.video && p.showVid, vidTop = hasVid && p.vidFirst
+    if (vidTop) {
+      cover.hidden = true; cv.hidden = false; cv.src = p.video; cv.poster = img || ''; cv.controls = true; cv.play().catch(() => {}); cover.parentElement.hidden = false
+      vd.hidden = true; wi.hidden = !img; if (img) { wi.src = img; wi.alt = p.title }
+      vw.hidden = !img
+    } else {
+      cv.hidden = true; cv.removeAttribute('src')
+      if (img) { cover.src = img; cover.alt = p.title; cover.hidden = false; if (!p.preview) cover.style.viewTransitionName = vt(p.slug) }
+      cover.parentElement.hidden = !img
+      wi.hidden = true; vd.hidden = !hasVid; vw.hidden = !hasVid
+      if (hasVid) { vd.poster = p.src || ''; vd.src = p.video; if ('IntersectionObserver' in window) new IntersectionObserver((en) => en.forEach((x) => (x.isIntersecting ? vd.play().catch(() => {}) : vd.pause())), { threshold: 0.35 }).observe(vd) }
+    }
     const ctas = ['Hire me', 'Work with me', 'Get in touch', "Let's work together", "Let's make things"]
     $('#p-cta').textContent = ctas[[...p.slug].reduce((n, c) => n + c.charCodeAt(0), 0) % ctas.length]
     const back = $('#p-back'); back.hidden = false
@@ -294,9 +302,6 @@
     const gal = (p.gallery || []).filter(Boolean)
     $('#p-gallery-wrap').hidden = !gal.length
     set('#p-gallery', gal.map((s) => `<img data-depth src="${esc(s)}" alt="${esc(p.title)} detail" loading="lazy">`).join(''))
-    const vw = $('#p-video-wrap'), vd = $('#p-video')
-    vw.hidden = (!isUrl(p.video) && !p.video) || (p.thumbVideo && !!p.video)
-    if (!vw.hidden) { vd.poster = p.src || ''; vd.src = p.video; if ('IntersectionObserver' in window) new IntersectionObserver((en) => en.forEach((x) => (x.isIntersecting ? vd.play().catch(() => {}) : vd.pause())), { threshold: 0.35 }).observe(vd) }
     const cs = [['The problem', p.problem], ['The approach', p.approach]].filter((x) => x[1])
     $('#p-case').hidden = !cs.length
     set('#p-case', cs.map(([k, t], n) => `<article class="case-c" data-rv><small>${String(n + 1).padStart(2, '0')}</small><h3>${k}</h3>${paras(t).map((x) => `<p>${esc(x)}</p>`).join('')}</article>`).join(''))
@@ -337,7 +342,7 @@
     return { site: s[0]?.data, projects: pr, cats }
   }
   const stepsOf = (t = '') => String(t).split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [a, ...b] = l.split('|'); return { title: a.trim(), text: b.join('|').trim() } })
-  const norm = (x) => ({ slug: x.slug, title: x.title, category: x.category || '', summary: x.summary || '', description: x.description || '', client: x.client || '', role: x.role || '', year: x.year || '', tools: x.tools || [], link: x.link || '', src: x.cover_url || '', gallery: x.gallery || [], video: x.video_url || '', mockups: x.mockups || [], wireframes: x.wireframes || [], problem: x.problem || '', approach: x.approach || '', results: x.results || '', process: stepsOf(x.process), quote: x.quote || '', quoteName: x.quote_name || '', quoteRole: x.quote_role || '', subcategory: x.subcategory || '', featured: !!x.featured, thumbVideo: !!x.thumb_video, blocks: Array.isArray(x.blocks) ? x.blocks : [], seoTitle: x.seo_title || '', seoDesc: x.seo_description || '' })
+  const norm = (x) => ({ slug: x.slug, title: x.title, category: x.category || '', summary: x.summary || '', description: x.description || '', client: x.client || '', role: x.role || '', year: x.year || '', tools: x.tools || [], link: x.link || '', src: x.cover_url || '', gallery: x.gallery || [], video: x.video_url || '', clip: x.thumb_clip_url || '', showVid: x.show_video !== false, vidFirst: x.video_first === true, preview: x.preview_image || '', mockups: x.mockups || [], wireframes: x.wireframes || [], problem: x.problem || '', approach: x.approach || '', results: x.results || '', process: stepsOf(x.process), quote: x.quote || '', quoteName: x.quote_name || '', quoteRole: x.quote_role || '', subcategory: x.subcategory || '', featured: !!x.featured, thumbVideo: !!x.thumb_video, blocks: Array.isArray(x.blocks) ? x.blocks : [], seoTitle: x.seo_title || '', seoDesc: x.seo_description || '' })
   const TEXT = ['name', 'brand', 'role', 'roles', 'location', 'phone', 'heroTitle', 'heroText', 'email', 'about', 'aboutLong', 'heroSrc', 'servicesSrc', 'contactSrc', 'portraitSrc', 'contactTitle', 'contactText', 'contactName', 'contactEmail', 'contactMessage', 'contactButton', 'contactSuccess']
   const LISTS = ['process', 'testimonials', 'services', 'tools']
   const PV = window.SITE_PREVIEW

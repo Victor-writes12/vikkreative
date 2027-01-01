@@ -267,8 +267,9 @@ html.wait body{opacity:0;animation:reveal .01s 3.5s forwards}
 
 @media(max-width:560px){.contacts{gap:.6rem .8rem;font-size:.86rem}.contacts .callbtn{padding:.6rem 1rem;font-size:.86rem;gap:.45rem}}
 
-.vid video{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--line);border-radius:28px;background:#000;box-shadow:var(--shadow)}
+.vid video,.vid img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--line);border-radius:28px;background:#000;box-shadow:var(--shadow)}
 .vid{padding-top:clamp(1rem,3vw,2rem)}
+.vid [hidden]{display:none}
 .case{display:grid;gap:1rem}
 .case-c{padding:clamp(1.5rem,3vw,2.2rem);border:1px solid var(--line);border-radius:26px;background:var(--card)}
 .case-c small{display:block;margin-bottom:.9rem;color:var(--ac);font:600 .95rem var(--f-head)}
